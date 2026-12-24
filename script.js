@@ -110,6 +110,7 @@
   });
 
   document.getElementById("deal-offline-confirm").addEventListener("click", () => {
-    showToast("Offline table coming soon");
+    const difficulty = document.querySelector(".ai-tier[aria-checked='true']")?.dataset.aiTier || "shark";
+    window.location.href = `offline.html?difficulty=${encodeURIComponent(difficulty)}`;
   });
 })();

@@ -10,3 +10,4 @@ Play with Friends – Create private rooms and invite friends using a room code.
 Online Multiplayer – Play and compete with other players in real time.
 Classic Tongits Mechanics – Melds, Sapaw, Draw, Fight, Tongits, and Sunog.
 Responsive Design – Enjoy the game on desktop and mobile devices.
+

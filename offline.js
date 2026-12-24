@@ -1,0 +1,626 @@
+(() => {
+  const suits = ["♠", "♥", "♦", "♣"];
+  const rankNames = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+  const difficultyNames = {
+    casual: "Casual",
+    shark: "Parlor Shark",
+    master: "Master",
+  };
+  const difficulty = new URLSearchParams(window.location.search).get("difficulty");
+  const selectedDifficulty = difficultyNames[difficulty] ? difficulty : "shark";
+  const aiDelay = selectedDifficulty === "casual" ? 420 : selectedDifficulty === "master" ? 780 : 600;
+  const aiProtection = selectedDifficulty === "casual" ? 8 : selectedDifficulty === "master" ? 19 : 13;
+
+  const elements = {
+    roundLabel: document.getElementById("round-label"),
+    hand: document.getElementById("player-hand"),
+    handCount: document.getElementById("hand-count"),
+    deadwood: document.getElementById("deadwood-counter"),
+    stockCount: document.getElementById("deck-count"),
+    discard: document.getElementById("top-discard-card"),
+    banner: document.getElementById("turn-banner"),
+    youMelds: document.getElementById("you-melds"),
+    milaMelds: document.getElementById("mila-melds"),
+    ramonMelds: document.getElementById("ramon-melds"),
+    youStatus: document.getElementById("you-status"),
+    milaStatus: document.getElementById("mila-status"),
+    ramonStatus: document.getElementById("ramon-status"),
+    milaCount: document.getElementById("mila-cards-count"),
+    ramonCount: document.getElementById("ramon-cards-count"),
+    draw: document.getElementById("action-draw"),
+    meld: document.getElementById("action-meld"),
+    layoff: document.getElementById("action-sapaw"),
+    discardAction: document.getElementById("action-discard"),
+    callDraw: document.getElementById("action-fight"),
+    deckButton: document.getElementById("deck-btn"),
+    discardButton: document.getElementById("discard-pile-btn"),
+    sortButton: document.getElementById("sort-hand-btn"),
+    sortLabel: document.getElementById("sort-label"),
+    drawScores: document.getElementById("draw-score-list"),
+    resultScores: document.getElementById("result-score-list"),
+    resultTitle: document.getElementById("result-title"),
+    resultCopy: document.getElementById("result-copy"),
+    toast: document.getElementById("game-toast"),
+  };
+
+  const players = [
+    { id: "you", name: "You", hand: [], melds: [] },
+    { id: "mila", name: "Mila", hand: [], melds: [] },
+    { id: "ramon", name: "Ramon", hand: [], melds: [] },
+  ];
+  const state = {
+    stock: [],
+    discards: [],
+    selected: new Set(),
+    hasDrawn: false,
+    busy: false,
+    gameOver: false,
+    turn: 0,
+    round: 0,
+    sortBy: "rank",
+    generation: 0,
+  };
+
+  function createDeck() {
+    const deck = [];
+    suits.forEach((suit) => {
+      rankNames.forEach((rank, index) => {
+        const order = index + 1;
+        const points = order === 1 ? 1 : order > 10 ? 10 : order;
+        deck.push({
+          id: `${rank}${suit}`,
+          rank,
+          suit,
+          order,
+          points,
+          red: suit === "♥" || suit === "♦",
+        });
+      });
+    });
+
+    for (let index = deck.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(Math.random() * (index + 1));
+      [deck[index], deck[swapIndex]] = [deck[swapIndex], deck[index]];
+    }
+    return deck;
+  }
+
+  function startRound() {
+    state.generation += 1;
+    state.round += 1;
+    state.selected.clear();
+    state.hasDrawn = false;
+    state.busy = false;
+    state.gameOver = false;
+    state.turn = 0;
+    players.forEach((player) => {
+      player.hand = [];
+      player.melds = [];
+    });
+
+    const deck = createDeck();
+    players[0].hand = deck.splice(0, 13);
+    players[1].hand = deck.splice(0, 12);
+    players[2].hand = deck.splice(0, 12);
+    state.stock = deck;
+    state.discards = [state.stock.pop()];
+    elements.banner.classList.remove("is-warning");
+    elements.banner.textContent = "Your turn — draw from stock or pick up the top discard to make a meld.";
+    render();
+  }
+
+  function currentPlayer() {
+    return players[state.turn];
+  }
+
+  function deadwood(player) {
+    return player.hand.reduce((total, card) => total + card.points, 0);
+  }
+
+  function isValidMeld(cards) {
+    if (cards.length < 3) return false;
+
+    if (cards.length <= 4 && cards.every((card) => card.rank === cards[0].rank)) {
+      return new Set(cards.map((card) => card.suit)).size === cards.length;
+    }
+
+    const sorted = [...cards].sort((a, b) => a.order - b.order);
+    return (
+      sorted.length === cards.length &&
+      sorted.every((card) => card.suit === sorted[0].suit) &&
+      sorted.every((card, index) => index === 0 || card.order === sorted[index - 1].order + 1)
+    );
+  }
+
+  function meldCandidates(cards) {
+    const candidates = [];
+    const byRank = new Map();
+    const bySuit = new Map();
+
+    cards.forEach((card) => {
+      if (!byRank.has(card.rank)) byRank.set(card.rank, []);
+      byRank.get(card.rank).push(card);
+      if (!bySuit.has(card.suit)) bySuit.set(card.suit, []);
+      bySuit.get(card.suit).push(card);
+    });
+
+    byRank.forEach((group) => {
+      if (group.length >= 3) candidates.push(group.slice(0, 4));
+    });
+
+    bySuit.forEach((suitCards) => {
+      const sorted = [...suitCards].sort((a, b) => a.order - b.order);
+      for (let start = 0; start < sorted.length - 2; start += 1) {
+        for (let end = start + 2; end < sorted.length; end += 1) {
+          const run = sorted.slice(start, end + 1);
+          if (!run.every((card, index) => index === 0 || card.order === run[index - 1].order + 1)) break;
+          candidates.push(run);
+        }
+      }
+    });
+    return candidates;
+  }
+
+  function findMeldContaining(cards, requiredCardId) {
+    return (
+      meldCandidates(cards)
+        .filter((candidate) => candidate.some((card) => card.id === requiredCardId))
+        .sort((a, b) => b.length - a.length)[0] || null
+    );
+  }
+
+  function canAddToMeld(card, meld) {
+    if (meld.length < 4 && meld.every((member) => member.rank === meld[0].rank)) {
+      return card.rank === meld[0].rank && !meld.some((member) => member.suit === card.suit);
+    }
+    if (!meld.every((member) => member.suit === meld[0].suit)) return false;
+    const ranks = meld.map((member) => member.order);
+    return card.suit === meld[0].suit && (card.order === Math.min(...ranks) - 1 || card.order === Math.max(...ranks) + 1);
+  }
+
+  function findLayoffTarget(card) {
+    for (const player of players) {
+      for (const meld of player.melds) {
+        if (canAddToMeld(card, meld)) return meld;
+      }
+    }
+    return null;
+  }
+
+  function cardElement(card, className, selectable) {
+    const element = selectable ? document.createElement("button") : document.createElement("div");
+    if (selectable) {
+      element.type = "button";
+      element.setAttribute("aria-pressed", state.selected.has(card.id) ? "true" : "false");
+      element.setAttribute("aria-label", `${card.rank} of ${card.suit === "♠" ? "spades" : card.suit === "♥" ? "hearts" : card.suit === "♦" ? "diamonds" : "clubs"}`);
+      element.disabled = state.busy || state.gameOver || state.turn !== 0;
+      element.addEventListener("click", () => {
+        if (state.selected.has(card.id)) state.selected.delete(card.id);
+        else state.selected.add(card.id);
+        render();
+      });
+    }
+    element.className = `${className}${card.red ? " is-red" : ""}`;
+    const rank = document.createElement("span");
+    rank.className = "card-rank";
+    rank.textContent = `${card.rank}${card.suit}`;
+    const suit = document.createElement("span");
+    suit.className = "card-suit";
+    suit.textContent = card.suit;
+    element.append(rank, suit);
+    if (!selectable) {
+      const bottom = rank.cloneNode(true);
+      element.append(bottom);
+    }
+    return element;
+  }
+
+  function renderMelds(player, container) {
+    container.replaceChildren();
+    if (player.melds.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "meld-empty";
+      empty.textContent = "No melds yet";
+      container.append(empty);
+      return;
+    }
+    player.melds.forEach((meld) => {
+      const group = document.createElement("div");
+      group.className = "meld-group";
+      meld.forEach((card) => group.append(cardElement(card, "meld-card", false)));
+      container.append(group);
+    });
+  }
+
+  function setStatus(element, player) {
+    const isOpen = player.melds.length > 0;
+    element.textContent = isOpen ? "Open" : "Closed";
+    element.classList.toggle("is-open", isOpen);
+  }
+
+  function renderDiscard() {
+    const card = state.discards[state.discards.length - 1];
+    elements.discard.replaceChildren();
+    elements.discard.classList.toggle("is-empty", !card);
+    if (!card) {
+      elements.discard.textContent = "—";
+      elements.discardButton.setAttribute("aria-label", "Discard pile is empty");
+      return;
+    }
+    elements.discard.append(cardElement(card, "discard-card-content", false));
+    elements.discardButton.setAttribute(
+      "aria-label",
+      `Pick up ${card.rank} of ${card.suit} to immediately form a meld`,
+    );
+  }
+
+  function canUseSelectedMeld() {
+    const selectedCards = players[0].hand.filter((card) => state.selected.has(card.id));
+    return isValidMeld(selectedCards);
+  }
+
+  function renderHand() {
+    const player = players[0];
+    const sorted = [...player.hand];
+    if (state.sortBy === "rank") {
+      sorted.sort((a, b) => a.order - b.order || suits.indexOf(a.suit) - suits.indexOf(b.suit));
+    } else {
+      sorted.sort((a, b) => suits.indexOf(a.suit) - suits.indexOf(b.suit) || a.order - b.order);
+    }
+    elements.hand.replaceChildren();
+    sorted.forEach((card) => elements.hand.append(cardElement(card, "hand-card", true)));
+    elements.handCount.textContent = `(${player.hand.length} cards)`;
+    elements.deadwood.textContent = deadwood(player);
+  }
+
+  function updateActions() {
+    const yourTurn = state.turn === 0 && !state.busy && !state.gameOver;
+    const selectedCards = players[0].hand.filter((card) => state.selected.has(card.id));
+    const oneSelected = selectedCards.length === 1;
+    const layoffAvailable = oneSelected && Boolean(findLayoffTarget(selectedCards[0]));
+    const topDiscard = state.discards[state.discards.length - 1];
+
+    elements.draw.disabled = !yourTurn || state.hasDrawn || state.stock.length === 0;
+    elements.deckButton.disabled = !yourTurn || state.hasDrawn || state.stock.length === 0;
+    elements.discardButton.disabled = !yourTurn || state.hasDrawn || !topDiscard;
+    elements.meld.disabled = !yourTurn || !state.hasDrawn || !canUseSelectedMeld();
+    elements.layoff.disabled = !yourTurn || !state.hasDrawn || !layoffAvailable;
+    elements.discardAction.disabled = !yourTurn || !state.hasDrawn || !oneSelected;
+    elements.callDraw.disabled = !yourTurn || state.hasDrawn || players[0].melds.length === 0;
+    elements.sortButton.disabled = state.busy || state.gameOver;
+  }
+
+  function render() {
+    elements.roundLabel.textContent = `Round ${state.round} · ${difficultyNames[selectedDifficulty]}`;
+    elements.stockCount.textContent = state.stock.length;
+    elements.milaCount.textContent = players[1].hand.length;
+    elements.ramonCount.textContent = players[2].hand.length;
+    renderDiscard();
+    renderHand();
+    renderMelds(players[0], elements.youMelds);
+    renderMelds(players[1], elements.milaMelds);
+    renderMelds(players[2], elements.ramonMelds);
+    setStatus(elements.youStatus, players[0]);
+    setStatus(elements.milaStatus, players[1]);
+    setStatus(elements.ramonStatus, players[2]);
+    document.getElementById("mila-seat").classList.toggle("is-thinking", state.turn === 1 && state.busy);
+    document.getElementById("ramon-seat").classList.toggle("is-thinking", state.turn === 2 && state.busy);
+    updateActions();
+  }
+
+  function setBanner(message, warning) {
+    elements.banner.textContent = message;
+    elements.banner.classList.toggle("is-warning", Boolean(warning));
+  }
+
+  function selectedCards() {
+    return players[0].hand.filter((card) => state.selected.has(card.id));
+  }
+
+  function removeCards(player, cards) {
+    const ids = new Set(cards.map((card) => card.id));
+    player.hand = player.hand.filter((card) => !ids.has(card.id));
+  }
+
+  function finishRound(reason, winnerId) {
+    if (state.gameOver) return;
+    state.gameOver = true;
+    state.busy = false;
+    state.selected.clear();
+    const sortedPlayers = [...players].sort((a, b) => deadwood(a) - deadwood(b));
+    const tied = !winnerId && sortedPlayers.length > 1 && deadwood(sortedPlayers[0]) === deadwood(sortedPlayers[1]);
+    const winner = winnerId ? players.find((player) => player.id === winnerId) : tied ? null : sortedPlayers[0];
+
+    if (reason === "tongits") {
+      elements.resultTitle.textContent = `${winner.name} wins with Tongits!`;
+      elements.resultCopy.textContent = `${winner.name} emptied their hand.`;
+    } else if (reason === "draw") {
+      elements.resultTitle.textContent = winner ? `${winner.name} wins the draw` : "The round is a tie";
+      elements.resultCopy.textContent = "Lowest deadwood takes the round. Cards left in hand count as points.";
+    } else {
+      elements.resultTitle.textContent = winner ? `${winner.name} wins the round` : "The round is a tie";
+      elements.resultCopy.textContent = "The stock is empty. The player with the lowest deadwood wins.";
+    }
+
+    renderScoreRows(elements.resultScores, sortedPlayers);
+    render();
+    document.getElementById("modal-result").hidden = false;
+  }
+
+  function renderScoreRows(container, scorePlayers) {
+    container.replaceChildren();
+    scorePlayers.forEach((player) => {
+      const row = document.createElement("div");
+      row.className = "score-row";
+      const name = document.createElement("span");
+      name.textContent = `${player.name}${player.melds.length ? " · Open" : " · Closed"}`;
+      const score = document.createElement("strong");
+      score.textContent = `${deadwood(player)} pts`;
+      row.append(name, score);
+      container.append(row);
+    });
+  }
+
+  function showToast(message) {
+    elements.toast.textContent = message;
+    elements.toast.classList.add("is-visible");
+    window.clearTimeout(showToast.timer);
+    showToast.timer = window.setTimeout(() => elements.toast.classList.remove("is-visible"), 2100);
+  }
+
+  function drawFromStock() {
+    if (state.turn !== 0 || state.busy || state.gameOver || state.hasDrawn) return;
+    if (state.stock.length === 0) {
+      finishRound("stock");
+      return;
+    }
+    const card = state.stock.pop();
+    players[0].hand.push(card);
+    state.selected.clear();
+    state.hasDrawn = true;
+    setBanner(`Drew ${card.rank}${card.suit}. Drop a meld, lay off, or discard one card.`);
+    render();
+  }
+
+  function pickUpDiscard() {
+    if (state.turn !== 0 || state.busy || state.gameOver || state.hasDrawn) return;
+    const top = state.discards[state.discards.length - 1];
+    if (!top) return;
+    const meld = findMeldContaining([...players[0].hand, top], top.id);
+    if (!meld) {
+      setBanner(`You can pick up ${top.rank}${top.suit} only if it immediately forms a meld.`, true);
+      return;
+    }
+
+    state.discards.pop();
+    removeCards(players[0], meld);
+    players[0].melds.push(meld);
+    state.hasDrawn = true;
+    state.selected.clear();
+    if (players[0].hand.length === 0) {
+      finishRound("tongits", "you");
+      return;
+    }
+    setBanner(`Picked up ${top.rank}${top.suit} and exposed a meld. Discard one card to end your turn.`);
+    render();
+  }
+
+  function dropMeld() {
+    const chosen = selectedCards();
+    if (!state.hasDrawn || !isValidMeld(chosen)) return;
+    removeCards(players[0], chosen);
+    players[0].melds.push(chosen);
+    state.selected.clear();
+    if (players[0].hand.length === 0) {
+      finishRound("tongits", "you");
+      return;
+    }
+    setBanner("Meld dropped. You may lay off another card or discard to end your turn.");
+    render();
+  }
+
+  function layOff() {
+    const [card] = selectedCards();
+    if (!state.hasDrawn || !card) return;
+    const target = findLayoffTarget(card);
+    if (!target) return;
+    target.push(card);
+    removeCards(players[0], [card]);
+    state.selected.clear();
+    if (players[0].hand.length === 0) {
+      finishRound("tongits", "you");
+      return;
+    }
+    setBanner(`Laid off ${card.rank}${card.suit}. Discard one card to end your turn.`);
+    render();
+  }
+
+  function discardSelected() {
+    const [card] = selectedCards();
+    if (!state.hasDrawn || !card || state.turn !== 0 || state.busy) return;
+    removeCards(players[0], [card]);
+    state.discards.push(card);
+    state.selected.clear();
+    state.hasDrawn = false;
+
+    if (players[0].hand.length === 0) {
+      finishRound("tongits", "you");
+      return;
+    }
+    state.turn = 1;
+    state.busy = true;
+    setBanner(`You discarded ${card.rank}${card.suit}. Mila is thinking…`);
+    render();
+    void runAiTurns(state.generation);
+  }
+
+  function aiTakeDiscard(player) {
+    const top = state.discards[state.discards.length - 1];
+    if (!top) return false;
+    const meld = findMeldContaining([...player.hand, top], top.id);
+    if (!meld) return false;
+    state.discards.pop();
+    removeCards(player, meld);
+    player.melds.push(meld);
+    return true;
+  }
+
+  function aiDropMelds(player) {
+    let dropped = false;
+    while (true) {
+      const candidates = meldCandidates(player.hand).sort((a, b) => b.length - a.length);
+      const meld = candidates[0];
+      if (!meld) return dropped;
+      removeCards(player, meld);
+      player.melds.push(meld);
+      dropped = true;
+    }
+  }
+
+  function aiLayOff(player) {
+    let laidOff = false;
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const card of [...player.hand]) {
+        const target = findLayoffTarget(card);
+        if (!target) continue;
+        target.push(card);
+        removeCards(player, [card]);
+        laidOff = true;
+        changed = true;
+        break;
+      }
+    }
+    return laidOff;
+  }
+
+  function chooseAiDiscard(player) {
+    return [...player.hand].sort((a, b) => discardScore(b, player) - discardScore(a, player))[0];
+  }
+
+  function discardScore(card, player) {
+    const sameRank = player.hand.filter((other) => other.id !== card.id && other.rank === card.rank).length;
+    const adjacent = player.hand.some(
+      (other) => other.id !== card.id && other.suit === card.suit && Math.abs(other.order - card.order) <= 2,
+    );
+    return card.points - (sameRank ? aiProtection : 0) - (adjacent ? Math.ceil(aiProtection / 2) : 0);
+  }
+
+  function aiPlay(player) {
+    let pickedUp = aiTakeDiscard(player);
+    if (!pickedUp) {
+      if (state.stock.length === 0) {
+        finishRound("stock");
+        return;
+      }
+      player.hand.push(state.stock.pop());
+    }
+
+    aiDropMelds(player);
+    aiLayOff(player);
+    if (player.hand.length === 0) {
+      finishRound("tongits", player.id);
+      return;
+    }
+
+    const discard = chooseAiDiscard(player);
+    removeCards(player, [discard]);
+    state.discards.push(discard);
+    if (player.hand.length === 0) {
+      finishRound("tongits", player.id);
+      return;
+    }
+  }
+
+  function delay(milliseconds) {
+    return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+  }
+
+  async function runAiTurns(generation) {
+    for (let index = 1; index < players.length; index += 1) {
+      if (generation !== state.generation || state.gameOver) return;
+      state.turn = index;
+      setBanner(`${players[index].name} is thinking…`);
+      render();
+      await delay(aiDelay);
+      if (generation !== state.generation || state.gameOver) return;
+      aiPlay(players[index]);
+      if (state.gameOver) return;
+    }
+
+    if (generation !== state.generation || state.gameOver) return;
+    if (state.stock.length === 0) {
+      finishRound("stock");
+      return;
+    }
+    state.turn = 0;
+    state.busy = false;
+    state.selected.clear();
+    setBanner(`Your turn — draw from stock or pick up ${state.discards[state.discards.length - 1]?.rank || ""}${state.discards[state.discards.length - 1]?.suit || ""}.`);
+    render();
+  }
+
+  function openModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.hidden = false;
+    document.body.style.overflow = "hidden";
+    modal.querySelector("button")?.focus();
+  }
+
+  function closeModal(modal) {
+    if (!modal) return;
+    modal.hidden = true;
+    if (!document.querySelector(".modal-backdrop:not([hidden])")) document.body.style.overflow = "";
+  }
+
+  document.querySelectorAll("[data-close-modal]").forEach((button) => {
+    button.addEventListener("click", () => closeModal(button.closest(".modal-backdrop")));
+  });
+
+  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+    backdrop.addEventListener("click", (event) => {
+      if (event.target === backdrop) closeModal(backdrop);
+    });
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const modal = document.querySelector(".modal-backdrop:not([hidden])");
+    if (modal) closeModal(modal);
+  });
+
+  elements.draw.addEventListener("click", drawFromStock);
+  elements.deckButton.addEventListener("click", drawFromStock);
+  elements.discardButton.addEventListener("click", pickUpDiscard);
+  elements.meld.addEventListener("click", dropMeld);
+  elements.layoff.addEventListener("click", layOff);
+  elements.discardAction.addEventListener("click", discardSelected);
+  elements.sortButton.addEventListener("click", () => {
+    state.sortBy = state.sortBy === "rank" ? "suit" : "rank";
+    elements.sortLabel.textContent = `Sort: ${state.sortBy === "rank" ? "Rank" : "Suit"}`;
+    renderHand();
+  });
+  elements.callDraw.addEventListener("click", () => {
+    if (state.turn !== 0 || state.hasDrawn || players[0].melds.length === 0) return;
+    renderScoreRows(elements.drawScores, players);
+    openModal("modal-draw-fight");
+  });
+  document.getElementById("open-rules-btn").addEventListener("click", () => openModal("modal-rules"));
+  document.getElementById("new-hand-btn").addEventListener("click", startRound);
+  document.getElementById("deal-again-btn").addEventListener("click", () => {
+    closeModal(document.getElementById("modal-result"));
+    startRound();
+  });
+  document.getElementById("confirm-accept-draw").addEventListener("click", () => {
+    closeModal(document.getElementById("modal-draw-fight"));
+    showToast("The round continues.");
+  });
+  document.getElementById("confirm-fight-btn").addEventListener("click", () => {
+    closeModal(document.getElementById("modal-draw-fight"));
+    finishRound("draw");
+  });
+
+  startRound();
+})();
