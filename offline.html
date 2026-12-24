@@ -160,10 +160,11 @@
           </button>
         </header>
         <ol class="rules-list">
-          <li><strong>Draw:</strong> Draw from stock, or pick up the top discard only when you can immediately expose a valid meld.</li>
+          <li><strong>Turn order and draw:</strong> Turns move counterclockwise around this table. Draw from stock, or pick up the top discard only when you can immediately expose a valid meld.</li>
           <li><strong>Make a Bahay:</strong> Meld 3–4 cards of the same rank or a run of 3+ consecutive cards in one suit. Unmelded cards count as deadwood.</li>
           <li><strong>Lay off:</strong> Add a card to an exposed meld when it extends a run or completes a set.</li>
-          <li><strong>Win:</strong> Empty your hand for Tongits, or call Draw while open and compare deadwood points.</li>
+          <li><strong>Draw and Sunog:</strong> You must be Open to call Draw, and cannot call if an opponent has laid off on your meld since your last turn. Closed players are Sunog when an Open player wins a Draw or stock-depletion scoring.</li>
+          <li><strong>Points and winning:</strong> Aces are 1 point, 2–10 are face value, and J/Q/K are 10. Lowest eligible deadwood wins a Draw or stock depletion; empty your hand for Tongits.</li>
         </ol>
       </section>
     </div>
@@ -176,7 +177,7 @@
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
         </header>
-        <p class="modal-copy">Compare deadwood now, or keep playing for a chance to improve your hand.</p>
+        <p class="modal-copy" id="draw-call-copy">Compare deadwood now, or keep playing for a chance to improve your hand.</p>
         <div class="score-list" id="draw-score-list"></div>
         <div class="modal-button-grid">
           <button class="modal-action modal-action-muted" type="button" id="confirm-accept-draw">Keep Playing</button>

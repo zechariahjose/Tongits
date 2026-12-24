@@ -691,6 +691,11 @@
   font-family: "Red Hat Mono", monospace;
 }
 
+.score-row .sunog-score,
+.score-row .is-sunog {
+  color: #ff9e93;
+}
+
 .modal-action-muted {
   border: 1px solid var(--outline);
   color: var(--text);
@@ -701,6 +706,12 @@
   display: grid;
   place-items: center;
   text-decoration: none;
+}
+
+.modal-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  transform: none;
 }
 
 @media (max-width: 1050px) {

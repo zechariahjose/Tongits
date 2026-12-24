@@ -10,6 +10,7 @@
   const selectedDifficulty = difficultyNames[difficulty] ? difficulty : "shark";
   const aiDelay = selectedDifficulty === "casual" ? 420 : selectedDifficulty === "master" ? 780 : 600;
   const aiProtection = selectedDifficulty === "casual" ? 8 : selectedDifficulty === "master" ? 19 : 13;
+  const aiDrawThreshold = selectedDifficulty === "casual" ? 16 : selectedDifficulty === "master" ? 28 : 22;
 
   const elements = {
     roundLabel: document.getElementById("round-label"),
@@ -37,6 +38,7 @@
     sortButton: document.getElementById("sort-hand-btn"),
     sortLabel: document.getElementById("sort-label"),
     drawScores: document.getElementById("draw-score-list"),
+    drawCopy: document.getElementById("draw-call-copy"),
     resultScores: document.getElementById("result-score-list"),
     resultTitle: document.getElementById("result-title"),
     resultCopy: document.getElementById("result-copy"),
@@ -44,9 +46,9 @@
   };
 
   const players = [
-    { id: "you", name: "You", hand: [], melds: [] },
-    { id: "mila", name: "Mila", hand: [], melds: [] },
-    { id: "ramon", name: "Ramon", hand: [], melds: [] },
+    { id: "you", name: "You", hand: [], melds: [], drawBlocked: false },
+    { id: "mila", name: "Mila", hand: [], melds: [], drawBlocked: false },
+    { id: "ramon", name: "Ramon", hand: [], melds: [], drawBlocked: false },
   ];
   const state = {
     stock: [],
@@ -59,7 +61,26 @@
     round: 0,
     sortBy: "rank",
     generation: 0,
+    pendingDraw: null,
   };
+
+  function randomInteger(maxExclusive) {
+    const range = 0x100000000;
+    const limit = range - (range % maxExclusive);
+    const randomValue = new Uint32Array(1);
+    do {
+      window.crypto.getRandomValues(randomValue);
+    } while (randomValue[0] >= limit);
+    return randomValue[0] % maxExclusive;
+  }
+
+  function fisherYatesShuffle(cards) {
+    for (let index = cards.length - 1; index > 0; index -= 1) {
+      const swapIndex = randomInteger(index + 1);
+      [cards[index], cards[swapIndex]] = [cards[swapIndex], cards[index]];
+    }
+    return cards;
+  }
 
   function createDeck() {
     const deck = [];
@@ -78,11 +99,7 @@
       });
     });
 
-    for (let index = deck.length - 1; index > 0; index -= 1) {
-      const swapIndex = Math.floor(Math.random() * (index + 1));
-      [deck[index], deck[swapIndex]] = [deck[swapIndex], deck[index]];
-    }
-    return deck;
+    return fisherYatesShuffle(deck);
   }
 
   function startRound() {
@@ -93,9 +110,11 @@
     state.busy = false;
     state.gameOver = false;
     state.turn = 0;
+    state.pendingDraw = null;
     players.forEach((player) => {
       player.hand = [];
       player.melds = [];
+      player.drawBlocked = false;
     });
 
     const deck = createDeck();
@@ -181,7 +200,7 @@
   function findLayoffTarget(card) {
     for (const player of players) {
       for (const meld of player.melds) {
-        if (canAddToMeld(card, meld)) return meld;
+        if (canAddToMeld(card, meld)) return { meld, owner: player };
       }
     }
     return null;
@@ -286,7 +305,10 @@
     elements.meld.disabled = !yourTurn || !state.hasDrawn || !canUseSelectedMeld();
     elements.layoff.disabled = !yourTurn || !state.hasDrawn || !layoffAvailable;
     elements.discardAction.disabled = !yourTurn || !state.hasDrawn || !oneSelected;
-    elements.callDraw.disabled = !yourTurn || state.hasDrawn || players[0].melds.length === 0;
+    elements.callDraw.disabled = !yourTurn || players[0].melds.length === 0 || players[0].drawBlocked;
+    elements.callDraw.title = players[0].drawBlocked
+      ? "You cannot call Draw after an opponent laid off on your meld this turn."
+      : "Call Draw while Open";
     elements.sortButton.disabled = state.busy || state.gameOver;
   }
 
@@ -327,7 +349,11 @@
     state.gameOver = true;
     state.busy = false;
     state.selected.clear();
-    const sortedPlayers = [...players].sort((a, b) => deadwood(a) - deadwood(b));
+    state.pendingDraw = null;
+    closeModal(document.getElementById("modal-draw-fight"));
+    const openedPlayers = players.filter((player) => player.melds.length > 0);
+    const eligiblePlayers = openedPlayers.length > 0 ? openedPlayers : players;
+    const sortedPlayers = [...eligiblePlayers].sort((a, b) => deadwood(a) - deadwood(b));
     const tied = !winnerId && sortedPlayers.length > 1 && deadwood(sortedPlayers[0]) === deadwood(sortedPlayers[1]);
     const winner = winnerId ? players.find((player) => player.id === winnerId) : tied ? null : sortedPlayers[0];
 
@@ -336,29 +362,79 @@
       elements.resultCopy.textContent = `${winner.name} emptied their hand.`;
     } else if (reason === "draw") {
       elements.resultTitle.textContent = winner ? `${winner.name} wins the draw` : "The round is a tie";
-      elements.resultCopy.textContent = "Lowest deadwood takes the round. Cards left in hand count as points.";
+      elements.resultCopy.textContent = "Lowest deadwood among Open players wins. Closed players are Sunog.";
+    } else if (reason === "fight") {
+      elements.resultTitle.textContent = winner ? `${winner.name} wins the Fight` : "The Fight is a tie";
+      elements.resultCopy.textContent = "Eligible Open hands are compared. Closed players are Sunog.";
     } else {
       elements.resultTitle.textContent = winner ? `${winner.name} wins the round` : "The round is a tie";
-      elements.resultCopy.textContent = "The stock is empty. The player with the lowest deadwood wins.";
+      elements.resultCopy.textContent = openedPlayers.length
+        ? "The stock is empty. Lowest deadwood among Open players wins; Closed players are Sunog."
+        : "The stock is empty. The player with the lowest deadwood wins.";
     }
 
-    renderScoreRows(elements.resultScores, sortedPlayers);
+    renderScoreRows(elements.resultScores, [...players].sort((a, b) => deadwood(a) - deadwood(b)), reason !== "tongits");
     render();
     document.getElementById("modal-result").hidden = false;
   }
 
-  function renderScoreRows(container, scorePlayers) {
+  function renderScoreRows(container, scorePlayers, markSunog = false) {
     container.replaceChildren();
+    const hasOpenPlayer = scorePlayers.some((player) => player.melds.length > 0);
     scorePlayers.forEach((player) => {
       const row = document.createElement("div");
       row.className = "score-row";
       const name = document.createElement("span");
-      name.textContent = `${player.name}${player.melds.length ? " · Open" : " · Closed"}`;
+      const status = player.melds.length ? "Open" : markSunog && hasOpenPlayer ? "Sunog" : "Closed";
+      name.textContent = `${player.name} · ${status}`;
       const score = document.createElement("strong");
       score.textContent = `${deadwood(player)} pts`;
+      if (status === "Sunog") {
+        name.classList.add("is-sunog");
+        score.classList.add("sunog-score");
+      }
       row.append(name, score);
       container.append(row);
     });
+  }
+
+  function shouldAiFight(challenger, caller) {
+    if (challenger.melds.length === 0) return false;
+    const difference = deadwood(challenger) - deadwood(caller);
+    return difference <= (selectedDifficulty === "master" ? 8 : selectedDifficulty === "shark" ? 3 : 0);
+  }
+
+  function openDrawDialog(caller) {
+    const isUserCaller = caller.id === "you";
+    const challengers = players.filter(
+      (player) => player.id !== caller.id && player.id !== "you" && shouldAiFight(player, caller),
+    );
+    state.pendingDraw = { callerId: caller.id, challengers };
+    if (isUserCaller) {
+      const openOpponents = players.filter((player) => player.id !== "you" && player.melds.length > 0);
+      elements.drawCopy.textContent = challengers.length
+        ? `${challengers.map((player) => player.name).join(" and ")} ${challengers.length === 1 ? "challenges" : "challenge"} your Draw. Reveal to compare eligible Open hands.`
+        : openOpponents.length
+          ? `${openOpponents.map((player) => player.name).join(" and ")} accept your Draw. Lowest eligible deadwood wins.`
+          : "No opponent is Open to challenge. Reveal to score; Closed opponents are Sunog.";
+    } else {
+      elements.drawCopy.textContent = challengers.length
+        ? `${caller.name} calls Draw. ${challengers.map((player) => player.name).join(" and ")} also challenge. Accept, or Fight if your hand is Open.`
+        : `${caller.name} calls Draw. Accept, or Fight if your hand is Open. Closed players are Sunog.`;
+    }
+    document.getElementById("confirm-accept-draw").textContent = isUserCaller ? "Cancel Call" : "Accept Draw";
+    document.getElementById("confirm-fight-btn").textContent = isUserCaller
+      ? challengers.length
+        ? "Resolve Fight"
+        : "Resolve Draw"
+      : "Fight";
+    document.querySelector("#modal-draw-fight [data-close-modal]").hidden = isUserCaller;
+    document.getElementById("confirm-accept-draw").hidden = isUserCaller;
+    document.querySelector("#modal-draw-fight .modal-button-grid").classList.toggle("is-single", isUserCaller);
+    document.getElementById("confirm-fight-btn").disabled =
+      !isUserCaller && players[0].melds.length === 0;
+    renderScoreRows(elements.drawScores, players, true);
+    openModal("modal-draw-fight");
   }
 
   function showToast(message) {
@@ -424,7 +500,8 @@
     if (!state.hasDrawn || !card) return;
     const target = findLayoffTarget(card);
     if (!target) return;
-    target.push(card);
+    target.meld.push(card);
+    if (target.owner.id !== "you") target.owner.drawBlocked = true;
     removeCards(players[0], [card]);
     state.selected.clear();
     if (players[0].hand.length === 0) {
@@ -447,9 +524,10 @@
       finishRound("tongits", "you");
       return;
     }
-    state.turn = 1;
+    players[0].drawBlocked = false;
+    state.turn = 2;
     state.busy = true;
-    setBanner(`You discarded ${card.rank}${card.suit}. Mila is thinking…`);
+    setBanner(`You discarded ${card.rank}${card.suit}. Ramon is thinking…`);
     render();
     void runAiTurns(state.generation);
   }
@@ -485,7 +563,8 @@
       for (const card of [...player.hand]) {
         const target = findLayoffTarget(card);
         if (!target) continue;
-        target.push(card);
+        target.meld.push(card);
+        if (target.owner.id !== player.id) target.owner.drawBlocked = true;
         removeCards(player, [card]);
         laidOff = true;
         changed = true;
@@ -531,6 +610,15 @@
       finishRound("tongits", player.id);
       return;
     }
+    player.drawBlocked = false;
+  }
+
+  function shouldAiCallDraw(player) {
+    return (
+      player.melds.length > 0 &&
+      !player.drawBlocked &&
+      deadwood(player) <= aiDrawThreshold
+    );
   }
 
   function delay(milliseconds) {
@@ -538,13 +626,20 @@
   }
 
   async function runAiTurns(generation) {
-    for (let index = 1; index < players.length; index += 1) {
+    for (const index of [2, 1]) {
       if (generation !== state.generation || state.gameOver) return;
       state.turn = index;
       setBanner(`${players[index].name} is thinking…`);
       render();
       await delay(aiDelay);
       if (generation !== state.generation || state.gameOver) return;
+      if (shouldAiCallDraw(players[index])) {
+        state.busy = false;
+        setBanner(`${players[index].name} calls Draw.`);
+        render();
+        openDrawDialog(players[index]);
+        return;
+      }
       aiPlay(players[index]);
       if (state.gameOver) return;
     }
@@ -557,7 +652,9 @@
     state.turn = 0;
     state.busy = false;
     state.selected.clear();
-    setBanner(`Your turn — draw from stock or pick up ${state.discards[state.discards.length - 1]?.rank || ""}${state.discards[state.discards.length - 1]?.suit || ""}.`);
+    setBanner(
+      `Your turn — draw from stock or pick up ${state.discards[state.discards.length - 1]?.rank || ""}${state.discards[state.discards.length - 1]?.suit || ""}.${players[0].drawBlocked ? " Sapaw on your meld prevents calling Draw this turn." : ""}`,
+    );
     render();
   }
 
@@ -566,7 +663,7 @@
     if (!modal) return;
     modal.hidden = false;
     document.body.style.overflow = "hidden";
-    modal.querySelector("button")?.focus();
+    modal.querySelector("button:not([hidden]):not(:disabled)")?.focus();
   }
 
   function closeModal(modal) {
@@ -575,20 +672,28 @@
     if (!document.querySelector(".modal-backdrop:not([hidden])")) document.body.style.overflow = "";
   }
 
+  function dismissModal(modal) {
+    if (modal?.id === "modal-draw-fight" && state.pendingDraw) {
+      finishRound(state.pendingDraw.challengers.length > 0 ? "fight" : "draw");
+      return;
+    }
+    closeModal(modal);
+  }
+
   document.querySelectorAll("[data-close-modal]").forEach((button) => {
-    button.addEventListener("click", () => closeModal(button.closest(".modal-backdrop")));
+    button.addEventListener("click", () => dismissModal(button.closest(".modal-backdrop")));
   });
 
   document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
     backdrop.addEventListener("click", (event) => {
-      if (event.target === backdrop) closeModal(backdrop);
+      if (event.target === backdrop) dismissModal(backdrop);
     });
   });
 
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     const modal = document.querySelector(".modal-backdrop:not([hidden])");
-    if (modal) closeModal(modal);
+    if (modal) dismissModal(modal);
   });
 
   elements.draw.addEventListener("click", drawFromStock);
@@ -603,9 +708,8 @@
     renderHand();
   });
   elements.callDraw.addEventListener("click", () => {
-    if (state.turn !== 0 || state.hasDrawn || players[0].melds.length === 0) return;
-    renderScoreRows(elements.drawScores, players);
-    openModal("modal-draw-fight");
+    if (state.turn !== 0 || players[0].melds.length === 0 || players[0].drawBlocked) return;
+    openDrawDialog(players[0]);
   });
   document.getElementById("open-rules-btn").addEventListener("click", () => openModal("modal-rules"));
   document.getElementById("new-hand-btn").addEventListener("click", startRound);
@@ -614,12 +718,18 @@
     startRound();
   });
   document.getElementById("confirm-accept-draw").addEventListener("click", () => {
+    if (!state.pendingDraw || state.pendingDraw.callerId === "you") return;
+    const reason = state.pendingDraw.challengers.length > 0 ? "fight" : "draw";
     closeModal(document.getElementById("modal-draw-fight"));
-    showToast("The round continues.");
+    finishRound(reason);
   });
   document.getElementById("confirm-fight-btn").addEventListener("click", () => {
+    const pendingDraw = state.pendingDraw;
+    if (!pendingDraw) return;
+    if (pendingDraw.callerId !== "you" && players[0].melds.length === 0) return;
+    const isFight = pendingDraw.callerId !== "you" || pendingDraw.challengers.length > 0;
     closeModal(document.getElementById("modal-draw-fight"));
-    finishRound("draw");
+    finishRound(isFight ? "fight" : "draw");
   });
 
   startRound();

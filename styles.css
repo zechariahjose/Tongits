@@ -551,6 +551,10 @@ h1 {
   gap: 8px;
 }
 
+.modal-button-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
 .tutorial-tabs {
   display: flex;
   flex-wrap: wrap;
