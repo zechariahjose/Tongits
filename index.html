@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101512" />
+    <title>Tongits - Filipino Card Game</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Red+Hat+Mono:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Tongits home">
+          <span class="brand-mark" aria-hidden="true">♠</span>
+          <span>Tongits</span>
+        </a>
+        <button class="icon-button" type="button" data-open-modal="settings-modal" aria-label="Open settings">
+          <span class="material-symbols-outlined" aria-hidden="true">tune</span>
+        </button>
+      </header>
+
+      <main class="hero">
+        <section class="hero-copy" aria-labelledby="page-title">
+          <p class="eyebrow">Filipino parlor classic</p>
+          <h1 id="page-title">Tongits</h1>
+          <p class="intro">
+            Classic Filipino 3-player rummy. Play solo against AI or open a table with friends —
+            no downloads, no clutter.
+          </p>
+
+          <nav class="game-menu" aria-label="Game modes">
+            <button class="menu-button menu-button-primary" type="button" data-open-modal="offline-modal">
+              <span class="menu-icon material-symbols-outlined" aria-hidden="true">smart_toy</span>
+              <span class="menu-label">
+                <strong>Play Offline</strong>
+                <small>Solo vs. AI · No Wi-Fi needed</small>
+              </span>
+              <span class="menu-arrow material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+            </button>
+
+            <button class="menu-button menu-button-secondary" type="button" data-open-modal="online-modal">
+              <span class="menu-icon menu-icon-gold material-symbols-outlined" aria-hidden="true">group</span>
+              <span class="menu-label">
+                <strong>Play with Friends or Online</strong>
+                <small>Private room code or 3-player match</small>
+              </span>
+              <span class="menu-arrow material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+            </button>
+
+            <div class="menu-actions">
+              <button class="utility-button" type="button" data-open-modal="tutorial-modal">
+                <span class="material-symbols-outlined" aria-hidden="true">school</span>
+                <span>Tutorial</span>
+              </button>
+              <button class="utility-button" type="button" data-open-modal="settings-modal">
+                <span class="material-symbols-outlined" aria-hidden="true">tune</span>
+                <span>Settings</span>
+              </button>
+            </div>
+          </nav>
+        </section>
+
+        <section class="table-art" aria-label="Card table artwork">
+          <div class="table-glow" aria-hidden="true"></div>
+          <div class="table-stitch table-stitch-one" aria-hidden="true"></div>
+          <div class="table-stitch table-stitch-two" aria-hidden="true"></div>
+          <div class="card-fan" id="hero-card-fan" title="Bahay straight flush">
+            <article class="playing-card card-left" aria-label="Ace of spades">
+              <span class="card-corner">A♠</span>
+              <span class="card-center" aria-hidden="true">♠</span>
+              <span class="card-corner card-corner-bottom">A♠</span>
+            </article>
+            <article class="playing-card card-middle" aria-label="Two of spades">
+              <span class="card-corner">2♠</span>
+              <span class="card-center" aria-hidden="true">♠</span>
+              <span class="card-corner card-corner-bottom">2♠</span>
+            </article>
+            <article class="playing-card card-right" aria-label="Three of spades">
+              <span class="card-corner">3♠</span>
+              <span class="card-center" aria-hidden="true">♠</span>
+              <span class="card-corner card-corner-bottom">3♠</span>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>52-Card Deck · 3 Players · Browser Ready</span>
+        <span>Pure Strategy · No Real-Money Gambling</span>
+      </footer>
+    </div>
+
+    <div class="modal-backdrop" id="offline-modal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="offline-title">
+        <header class="modal-header">
+          <h2 id="offline-title">Play Offline vs. AI</h2>
+          <button class="modal-close" type="button" data-close-modal aria-label="Close">
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
+        </header>
+        <div class="ai-tiers" role="radiogroup" aria-label="AI difficulty">
+          <button class="ai-tier" type="button" data-ai-tier="casual" aria-checked="false">Casual</button>
+          <button class="ai-tier is-selected" type="button" data-ai-tier="shark" aria-checked="true">Parlor Shark</button>
+          <button class="ai-tier" type="button" data-ai-tier="master" aria-checked="false">Master</button>
+        </div>
+        <p class="modal-copy" id="ai-tier-description">
+          Opponents track discards, hold low cards for Fight, and sapaw your exposed runs.
+        </p>
+        <button class="modal-action" type="button" id="deal-offline-confirm">Deal Offline Hand</button>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="online-modal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="online-title">
+        <header class="modal-header">
+          <h2 id="online-title">Friends &amp; Online</h2>
+          <button class="modal-close" type="button" data-close-modal aria-label="Close">
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
+        </header>
+        <div class="room-code-row">
+          <span class="room-code" id="room-code-display">TNG-842</span>
+          <div class="room-code-actions">
+            <button type="button" id="shuffle-code-btn">New Code</button>
+            <button class="copy-button" type="button" id="copy-code-btn">Copy Link</button>
+          </div>
+        </div>
+        <div class="modal-button-grid">
+          <button class="modal-action modal-action-gold" type="button">Host Friends</button>
+          <button class="modal-action" type="button">Quick 3P Match</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="tutorial-modal" hidden>
+      <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+        <header class="modal-header">
+          <h2 id="tutorial-title">How to Play Tongits</h2>
+          <button class="modal-close" type="button" data-close-modal aria-label="Close">
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
+        </header>
+        <div class="tutorial-tabs" role="tablist" aria-label="Tutorial steps">
+          <button class="tutorial-tab is-selected" type="button" role="tab" data-tutorial-tab="1" aria-selected="true">1. Deal</button>
+          <button class="tutorial-tab" type="button" role="tab" data-tutorial-tab="2" aria-selected="false">2. Bahay</button>
+          <button class="tutorial-tab" type="button" role="tab" data-tutorial-tab="3" aria-selected="false">3. Sapaw</button>
+          <button class="tutorial-tab" type="button" role="tab" data-tutorial-tab="4" aria-selected="false">4. Fight &amp; Win</button>
+        </div>
+        <div class="tutorial-copy" id="tutorial-description">
+          Dealer gets 13 cards; two players get 12. Aces = 1 pt, 2–10 = face value, J/Q/K = 10 pts.
+          Lowest deadwood wins when the deck empties.
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="settings-modal" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <header class="modal-header">
+          <h2 id="settings-title">Settings &amp; House Rules</h2>
+          <button class="modal-close" type="button" data-close-modal aria-label="Close">
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
+        </header>
+        <div class="settings-list">
+          <label class="setting-row">
+            <span>Manual Meld &amp; Sapaw</span>
+            <button class="setting-switch is-on" type="button" role="switch" aria-checked="true"><span></span></button>
+          </label>
+          <label class="setting-row">
+            <span>Bisaklat Instant Win</span>
+            <button class="setting-switch is-on" type="button" role="switch" aria-checked="true"><span></span></button>
+          </label>
+          <label class="setting-row">
+            <span>Hitpot Multiplier</span>
+            <button class="setting-switch is-on" type="button" role="switch" aria-checked="true"><span></span></button>
+          </label>
+          <label class="setting-row">
+            <span>Parlor Card Snap Audio</span>
+            <button class="setting-switch" type="button" role="switch" aria-checked="false"><span></span></button>
+          </label>
+        </div>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="script.js"></script>
+  </body>
+</html>
