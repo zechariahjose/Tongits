@@ -58,6 +58,7 @@
     busy: false,
     gameOver: false,
     turn: 0,
+    openingTurn: true,
     round: 0,
     sortBy: "rank",
     generation: 0,
@@ -110,6 +111,7 @@
     state.busy = false;
     state.gameOver = false;
     state.turn = 0;
+    state.openingTurn = true;
     state.pendingDraw = null;
     players.forEach((player) => {
       player.hand = [];
@@ -124,7 +126,7 @@
     state.stock = deck;
     state.discards = [state.stock.pop()];
     elements.banner.classList.remove("is-warning");
-    elements.banner.textContent = "Your turn — draw from stock or pick up the top discard to make a meld.";
+    elements.banner.textContent = "Opening turn — you have 13 cards. Expose melds or discard; drawing is not allowed.";
     render();
   }
 
@@ -299,12 +301,15 @@
     const layoffAvailable = oneSelected && Boolean(findLayoffTarget(selectedCards[0]));
     const topDiscard = state.discards[state.discards.length - 1];
 
-    elements.draw.disabled = !yourTurn || state.hasDrawn || state.stock.length === 0;
-    elements.deckButton.disabled = !yourTurn || state.hasDrawn || state.stock.length === 0;
-    elements.discardButton.disabled = !yourTurn || state.hasDrawn || !topDiscard;
-    elements.meld.disabled = !yourTurn || !state.hasDrawn || !canUseSelectedMeld();
-    elements.layoff.disabled = !yourTurn || !state.hasDrawn || !layoffAvailable;
-    elements.discardAction.disabled = !yourTurn || !state.hasDrawn || !oneSelected;
+    const mayDraw = !state.openingTurn && !state.hasDrawn && players[0].hand.length < 13;
+    const mayPlayActions = state.hasDrawn || state.openingTurn;
+
+    elements.draw.disabled = !yourTurn || !mayDraw || state.stock.length === 0;
+    elements.deckButton.disabled = !yourTurn || !mayDraw || state.stock.length === 0;
+    elements.discardButton.disabled = !yourTurn || state.hasDrawn || state.openingTurn || !topDiscard;
+    elements.meld.disabled = !yourTurn || !mayPlayActions || !canUseSelectedMeld();
+    elements.layoff.disabled = !yourTurn || !mayPlayActions || !layoffAvailable;
+    elements.discardAction.disabled = !yourTurn || !mayPlayActions || !oneSelected;
     elements.callDraw.disabled = !yourTurn || players[0].melds.length === 0 || players[0].drawBlocked;
     elements.callDraw.title = players[0].drawBlocked
       ? "You cannot call Draw after an opponent laid off on your meld this turn."
@@ -445,7 +450,8 @@
   }
 
   function drawFromStock() {
-    if (state.turn !== 0 || state.busy || state.gameOver || state.hasDrawn) return;
+    if (state.turn !== 0 || state.busy || state.gameOver || state.hasDrawn || state.openingTurn) return;
+    if (players[0].hand.length >= 13) return;
     if (state.stock.length === 0) {
       finishRound("stock");
       return;
@@ -459,7 +465,7 @@
   }
 
   function pickUpDiscard() {
-    if (state.turn !== 0 || state.busy || state.gameOver || state.hasDrawn) return;
+    if (state.turn !== 0 || state.busy || state.gameOver || state.hasDrawn || state.openingTurn) return;
     const top = state.discards[state.discards.length - 1];
     if (!top) return;
     const meld = findMeldContaining([...players[0].hand, top], top.id);
@@ -483,7 +489,7 @@
 
   function dropMeld() {
     const chosen = selectedCards();
-    if (!state.hasDrawn || !isValidMeld(chosen)) return;
+    if (!(state.hasDrawn || state.openingTurn) || !isValidMeld(chosen)) return;
     removeCards(players[0], chosen);
     players[0].melds.push(chosen);
     state.selected.clear();
@@ -497,7 +503,7 @@
 
   function layOff() {
     const [card] = selectedCards();
-    if (!state.hasDrawn || !card) return;
+    if (!(state.hasDrawn || state.openingTurn) || !card) return;
     const target = findLayoffTarget(card);
     if (!target) return;
     target.meld.push(card);
@@ -514,7 +520,7 @@
 
   function discardSelected() {
     const [card] = selectedCards();
-    if (!state.hasDrawn || !card || state.turn !== 0 || state.busy) return;
+    if (!(state.hasDrawn || state.openingTurn) || !card || state.turn !== 0 || state.busy) return;
     removeCards(players[0], [card]);
     state.discards.push(card);
     state.selected.clear();
@@ -525,6 +531,7 @@
       return;
     }
     players[0].drawBlocked = false;
+    state.openingTurn = false;
     state.turn = 2;
     state.busy = true;
     setBanner(`You discarded ${card.rank}${card.suit}. Ramon is thinking…`);
