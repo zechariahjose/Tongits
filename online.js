@@ -72,6 +72,7 @@
   let sortBy = "rank";
   let timerDeadline = null;
   let timerInterval = null;
+  let heartbeatInterval = null;
   let toastTimeout = null;
 
   elements.name.value = storedName;
@@ -131,6 +132,9 @@
     socket.addEventListener("open", () => {
       setConnectionStatus("Connected", true);
       socket.send(JSON.stringify({ ...command, name }));
+      heartbeatInterval = window.setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping" }));
+      }, 25_000);
     });
     socket.addEventListener("message", (event) => {
       let message;
@@ -158,6 +162,8 @@
     socket.addEventListener("close", () => {
       setConnectionStatus("Disconnected");
       window.clearInterval(timerInterval);
+      window.clearInterval(heartbeatInterval);
+      heartbeatInterval = null;
       if (roomState && !roomState.result) showToast("Connection lost. This room has ended.");
     });
   }

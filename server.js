@@ -220,6 +220,10 @@ function createOnlineServer() {
       }
 
       try {
+        if (message.type === "ping") {
+          writeJson(socket, { type: "pong" });
+          return;
+        }
         if (message.type === "create-room" || message.type === "quick-match" || message.type === "join-room") {
           const name = typeof message.name === "string" ? message.name.trim().slice(0, 20) : "";
           if (!name) throw new Error("Enter a player name to continue.");

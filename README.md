@@ -26,3 +26,13 @@ Open `http://localhost:3000`. Host a private room and share its code or invite l
 
 The server listens on `0.0.0.0:3000` by default; set `PORT` or `HOST` to change that. To play over the internet, deploy the server on a reachable host and configure HTTPS with a reverse proxy that forwards WebSocket upgrades on `/online` (WSS). Rooms and games are held in memory, so restarting the server ends active rooms; run a single server instance unless shared room storage is added.
 
+## Deploy to Render
+
+The repository includes a [`render.yaml`](./render.yaml) Blueprint for a single-instance Node.js Web Service. To deploy it:
+
+1. Push the project, including `render.yaml`, to a Git repository.
+2. In the Render Dashboard, choose **New → Blueprint**, connect that repository, and apply the `tongits-online` service.
+3. Wait for the first deploy, then open the service's `onrender.com` URL. The site uses HTTPS and WSS automatically.
+
+The Blueprint selects Render's Free plan; it does not create a paid service. Free services can spin down after 15 minutes without inbound traffic and can restart at any time. The client sends a WebSocket heartbeat while connected, but a restart still clears active rooms. Keep one instance: multiplayer room state is process-local and isn't shared between instances. Upgrade to a paid plan only if you need a more consistently available service.
+

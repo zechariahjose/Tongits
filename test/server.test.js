@@ -73,6 +73,10 @@ test("hosts a private room, starts with three players, and enforces private turn
   const joiner = await addSocket();
   const lastPlayer = await addSocket();
 
+  const pong = nextMessage(host, (message) => message.type === "pong");
+  host.send(JSON.stringify({ type: "ping" }));
+  assert.equal((await pong).type, "pong");
+
   const hostWaiting = nextMessage(host, (message) => message.type === "waiting");
   host.send(JSON.stringify({ type: "create-room", name: "Host" }));
   const hosted = await hostWaiting;
