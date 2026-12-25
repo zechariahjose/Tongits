@@ -1,74 +1,77 @@
 (() => {
-  const pipPositions = {
-    2: [[1, 2], [5, 2]],
-    3: [[1, 2], [3, 2], [5, 2]],
-    4: [[1, 1], [1, 3], [5, 1], [5, 3]],
-    5: [[1, 1], [1, 3], [3, 2], [5, 1], [5, 3]],
-    6: [[1, 1], [1, 3], [3, 1], [3, 3], [5, 1], [5, 3]],
-    7: [[1, 1], [1, 3], [2, 2], [3, 1], [3, 3], [5, 1], [5, 3]],
-    8: [[1, 1], [1, 3], [2, 2], [3, 1], [3, 3], [4, 2], [5, 1], [5, 3]],
-    9: [[1, 1], [1, 3], [2, 1], [2, 3], [3, 2], [4, 1], [4, 3], [5, 1], [5, 3]],
-    10: [[1, 1], [1, 3], [2, 1], [2, 3], [3, 1], [3, 3], [4, 1], [4, 3], [5, 1], [5, 3]],
+  const suitClasses = {
+    "♠": "s",
+    "♥": "h",
+    "♦": "d",
+    "♣": "c",
   };
+  const pipPositions = {
+    2: [[50, 20], [50, 80]],
+    3: [[50, 20], [50, 50], [50, 80]],
+    4: [[35, 20], [65, 20], [35, 80], [65, 80]],
+    5: [[35, 20], [65, 20], [50, 50], [35, 80], [65, 80]],
+    6: [[35, 20], [65, 20], [35, 50], [65, 50], [35, 80], [65, 80]],
+    7: [[35, 20], [65, 20], [35, 50], [65, 50], [35, 80], [65, 80], [50, 35]],
+    8: [[35, 20], [65, 20], [35, 40], [65, 40], [35, 60], [65, 60], [35, 80], [65, 80]],
+    9: [[35, 20], [65, 20], [35, 40], [65, 40], [35, 60], [65, 60], [35, 80], [65, 80], [50, 50]],
+    10: [[35, 20], [65, 20], [35, 40], [65, 40], [35, 60], [65, 60], [35, 80], [65, 80], [50, 30], [50, 70]],
+  };
+
+  function suitSymbol(suit, extraClass = "") {
+    const symbol = document.createElement("i");
+    symbol.className = `card-suit-shape suit-${suitClasses[suit]} ${extraClass}`.trim();
+    symbol.setAttribute("aria-hidden", "true");
+    return symbol;
+  }
+
+  function createIndex(card, position) {
+    const index = document.createElement("span");
+    index.className = `card-index card-index-${position}`;
+
+    const rank = document.createElement("span");
+    rank.className = "card-rank";
+    rank.textContent = card.rank;
+
+    index.append(rank, suitSymbol(card.suit, "card-index-suit"));
+    return index;
+  }
 
   function createFace(card) {
     const face = document.createElement("div");
     face.className = "card-face";
     face.setAttribute("aria-hidden", "true");
+    face.append(createIndex(card, "top"));
 
-    ["top", "bottom"].forEach((position) => {
-      const index = document.createElement("span");
-      index.className = `card-index card-index-${position}`;
-      const rank = document.createElement("span");
-      rank.className = "card-rank";
-      rank.textContent = card.rank;
-      const suit = document.createElement("span");
-      suit.className = "card-index-suit";
-      suit.textContent = card.suit;
-      index.append(rank, suit);
-      face.append(index);
-    });
-
+    const isAce = card.order === 1;
+    const isCourt = card.order > 10;
     const artwork = document.createElement("div");
-    artwork.className = `card-art card-art-${card.order === 1 ? "ace" : card.order > 10 ? "court" : "pip"}`;
+    artwork.className = `card-art card-art-${isAce ? "ace" : isCourt ? "court" : "pip"}`;
 
-    if (card.order === 1) {
-      const pip = document.createElement("span");
-      pip.className = "card-ace-pip";
-      pip.textContent = card.suit;
-      artwork.append(pip);
-    } else if (card.order > 10) {
-      const court = document.createElement("div");
-      court.className = `court-portrait court-${card.rank.toLowerCase()}`;
-      ["top", "bottom"].forEach((position) => {
-        const figure = document.createElement("span");
-        figure.className = `court-figure court-figure-${position}`;
-        const crown = document.createElement("span");
-        crown.className = "court-crown";
-        crown.textContent = card.rank === "K" ? "♛" : card.rank === "Q" ? "♕" : "✦";
-        const head = document.createElement("span");
-        head.className = "court-head";
-        const body = document.createElement("span");
-        body.className = "court-body";
-        figure.append(crown, head, body);
-        court.append(figure);
-      });
-      const portraitRank = document.createElement("strong");
-      portraitRank.textContent = card.rank;
-      court.append(portraitRank);
-      artwork.append(court);
+    if (isAce) {
+      artwork.append(suitSymbol(card.suit, "card-ace-pip"));
+    } else if (isCourt) {
+      const portrait = document.createElement("div");
+      portrait.className = `court-portrait court-${card.rank.toLowerCase()}`;
+
+      const crown = document.createElement("span");
+      crown.className = "court-crown";
+      crown.setAttribute("aria-hidden", "true");
+
+      const rank = document.createElement("strong");
+      rank.textContent = card.rank;
+
+      portrait.append(crown, rank, suitSymbol(card.suit, "court-suit"));
+      artwork.append(portrait);
     } else {
-      pipPositions[card.order].forEach(([row, column]) => {
-        const pip = document.createElement("span");
-        pip.className = `card-pip${row > 3 ? " is-inverted" : ""}`;
-        pip.textContent = card.suit;
-        pip.style.gridRow = `${row}`;
-        pip.style.gridColumn = `${column}`;
+      pipPositions[card.order].forEach(([x, y]) => {
+        const pip = suitSymbol(card.suit, `card-pip${y > 50 ? " is-inverted" : ""}`);
+        pip.style.left = `${x}%`;
+        pip.style.top = `${y}%`;
         artwork.append(pip);
       });
     }
 
-    face.append(artwork);
+    face.append(artwork, createIndex(card, "bottom"));
     return face;
   }
 
