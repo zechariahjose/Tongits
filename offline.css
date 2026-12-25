@@ -52,11 +52,173 @@
 .card-flight.is-face-up {
   border-color: #c9c5b9;
   color: var(--ink);
-  background: var(--ivory);
+  background: linear-gradient(145deg, #fffdf7, var(--ivory) 70%, #eee8d9);
 }
 
 .card-flight.is-red {
   color: #ae3328;
+}
+
+.card-face {
+  position: absolute;
+  inset: 4px;
+  color: inherit;
+}
+
+.card-face::before {
+  position: absolute;
+  content: "";
+  inset: 0;
+  border: 1px solid rgba(26, 29, 27, 0.08);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.card-index {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  font-family: "Red Hat Mono", monospace;
+  font-weight: 700;
+  line-height: 0.9;
+}
+
+.card-index-top {
+  top: 1px;
+  left: 1px;
+}
+
+.card-index-bottom {
+  right: 1px;
+  bottom: 1px;
+  transform: rotate(180deg);
+}
+
+.card-rank {
+  font-family: "Red Hat Mono", monospace;
+  font-size: 12px;
+}
+
+.card-index-suit {
+  font-size: 10px;
+}
+
+.card-art {
+  position: absolute;
+  inset: 15px 5px;
+}
+
+.card-art-pip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  justify-items: center;
+  align-items: center;
+}
+
+.card-pip {
+  font-size: var(--pip-size, 12px);
+  line-height: 1;
+}
+
+.card-pip.is-inverted {
+  transform: rotate(180deg);
+}
+
+.card-art-ace,
+.card-art-court {
+  display: grid;
+  place-items: center;
+}
+
+.card-ace-pip {
+  font-size: clamp(28px, 3.5vw, 44px);
+  line-height: 1;
+}
+
+.court-portrait {
+  position: relative;
+  width: 84%;
+  height: 88%;
+  overflow: hidden;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  background:
+    linear-gradient(90deg, rgba(26, 29, 27, 0.035) 0 50%, rgba(26, 29, 27, 0.1) 50% 100%);
+}
+
+.court-figure {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  transform: translateX(-50%);
+}
+
+.court-figure-top {
+  top: 3%;
+}
+
+.court-figure-bottom {
+  bottom: 3%;
+  transform: translateX(-50%) rotate(180deg);
+}
+
+.court-crown {
+  font-size: 9px;
+  line-height: 1;
+}
+
+.court-head {
+  width: 8px;
+  height: 8px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: var(--ivory);
+}
+
+.court-body {
+  width: 17px;
+  height: 9px;
+  border: 1px solid currentColor;
+  border-radius: 7px 7px 2px 2px;
+  background: currentColor;
+  opacity: 0.62;
+}
+
+.court-portrait strong {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: var(--ivory);
+  font-family: "Playfair Display", serif;
+  font-size: 12px;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.court-jack .court-portrait {
+  background-color: rgba(115, 218, 173, 0.12);
+}
+
+.court-queen .court-portrait {
+  background-color: rgba(237, 192, 104, 0.15);
+}
+
+.court-king .court-portrait {
+  background-color: rgba(185, 75, 61, 0.12);
 }
 
 .hand-card.is-arriving {
@@ -119,7 +281,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .loading-cards span,
-  .hand-card.is-dealing {
+  .hand-card.is-dealing,
+  .hand-card.is-arriving,
+  .opponent-card-back.is-dealing,
+  .opponent-card-back.is-receiving {
     animation: none;
   }
 }
@@ -429,30 +594,21 @@
   border: 1px solid #c9c5b9;
   border-radius: 8px;
   color: var(--ink);
-  background: var(--ivory);
+  background: linear-gradient(145deg, #fffdf7, var(--ivory) 70%, #eee8d9);
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32);
   text-align: left;
 }
 
 .discard-card-content {
+  position: relative;
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  overflow: hidden;
+  padding: 2px;
+  border-radius: 3px;
 }
 
 .discard-card-content.is-red {
   color: #ae3328;
-}
-
-.discard-card-content .card-suit {
-  align-self: center;
-  font-size: 25px;
-  line-height: 1;
-}
-
-.discard-card-content .card-rank:last-child {
-  align-self: flex-end;
 }
 
 .discard-card.is-red,
@@ -461,21 +617,64 @@
   color: #ae3328;
 }
 
-.discard-card .card-rank,
+.hand-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(145deg, #fffdf7, var(--ivory) 70%, #eee8d9);
+  --pip-size: clamp(10px, 1.15vw, 14px);
+}
+
+.meld-card {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  background: linear-gradient(145deg, #fffdf7, var(--ivory) 70%, #eee8d9);
+  --pip-size: 7px;
+}
+
+.meld-card .card-face {
+  inset: 3px;
+}
+
+.meld-card .card-index {
+  gap: 0;
+}
+
 .meld-card .card-rank {
-  font-family: "Red Hat Mono", monospace;
-  font-size: 13px;
-  line-height: 1;
+  font-size: 8px;
 }
 
-.discard-card .card-suit {
-  align-self: center;
-  font-size: 25px;
-  line-height: 1;
+.meld-card .card-index-suit {
+  font-size: 7px;
 }
 
-.discard-card .card-rank:last-child {
-  align-self: flex-end;
+.meld-card .card-art {
+  inset: 12px 2px;
+}
+
+.meld-card .card-ace-pip {
+  font-size: 24px;
+}
+
+.meld-card .court-crown {
+  font-size: 6px;
+}
+
+.meld-card .court-head {
+  width: 5px;
+  height: 5px;
+}
+
+.meld-card .court-body {
+  width: 11px;
+  height: 6px;
+}
+
+.meld-card .court-portrait strong {
+  width: 12px;
+  height: 12px;
+  font-size: 8px;
 }
 
 .discard-card.is-empty {
@@ -540,16 +739,6 @@
   color: var(--ink);
   background: var(--ivory);
   font-family: "Red Hat Mono", monospace;
-}
-
-.meld-card .card-rank {
-  font-size: 10px;
-}
-
-.meld-card .card-suit {
-  align-self: center;
-  font-size: 18px;
-  line-height: 1;
 }
 
 .meld-empty {
@@ -653,14 +842,7 @@
 }
 
 .hand-card .card-rank {
-  font-family: "Red Hat Mono", monospace;
   font-size: 12px;
-  line-height: 1;
-}
-
-.hand-card .card-suit {
-  align-self: center;
-  font-size: 24px;
   line-height: 1;
 }
 
@@ -978,10 +1160,6 @@
     font-size: 8px;
   }
 
-  .meld-card .card-suit {
-    font-size: 14px;
-  }
-
   .piles {
     gap: 4px;
     padding-top: 10px;
@@ -1021,10 +1199,6 @@
 
   .hand-card .card-rank {
     font-size: 10px;
-  }
-
-  .hand-card .card-suit {
-    font-size: 20px;
   }
 
   .turn-banner {
