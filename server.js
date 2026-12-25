@@ -140,7 +140,7 @@ function createOnlineServer() {
 
   function startGame(room) {
     if (room.game || room.players.length !== maxPlayers) return;
-    room.game = createGame(room.players);
+    room.game = createGame(room.players, room.dealerIndex, room.roundNumber);
     publishRoom(room);
     scheduleTurn(room);
   }
@@ -161,6 +161,9 @@ function createOnlineServer() {
       players: [],
       quickMatch,
       game: null,
+      dealerIndex: 0,
+      roundNumber: 1,
+      readyPlayers: new Set(),
       turnTimer: null,
     };
     rooms.set(room.code, room);
@@ -189,6 +192,7 @@ function createOnlineServer() {
     const { room, player } = membership;
     clearTimeout(room.turnTimer);
     room.players = room.players.filter((member) => member.id !== player.id);
+    room.readyPlayers.delete(player.id);
 
     if (room.game && !room.game.gameOver) {
       room.game.gameOver = true;
@@ -236,6 +240,23 @@ function createOnlineServer() {
         const membership = connections.get(socket);
         if (message.type === "leave-room") {
           leaveRoom(socket);
+          return;
+        }
+        if (message.type === "next-round") {
+          const room = membership?.room;
+          if (!room?.game?.gameOver) throw new Error("The round is not over yet.");
+          if (room.players.length !== maxPlayers || room.game.result?.reason === "abandoned") {
+            throw new Error("All three players must remain in the room to deal another round.");
+          }
+          room.readyPlayers.add(membership.player.id);
+          if (room.readyPlayers.size === maxPlayers) {
+            room.dealerIndex = (room.dealerIndex + maxPlayers - 1) % maxPlayers;
+            room.roundNumber += 1;
+            room.readyPlayers.clear();
+            room.game = createGame(room.players, room.dealerIndex, room.roundNumber);
+          }
+          publishRoom(room);
+          scheduleTurn(room);
           return;
         }
         if (message.type !== "action" || !membership?.room.game) {

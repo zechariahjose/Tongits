@@ -36,6 +36,8 @@
     resultTitle: document.getElementById("result-title"),
     resultCopy: document.getElementById("result-copy"),
     resultScores: document.getElementById("result-score-list"),
+    nextRound: document.getElementById("next-round-btn"),
+    nextRoundStatus: document.getElementById("next-round-status"),
     drawModal: document.getElementById("modal-draw-fight"),
     drawCopy: document.getElementById("online-draw-copy"),
     acceptDraw: document.getElementById("online-accept-draw"),
@@ -378,7 +380,8 @@
     elements.lobby.hidden = true;
     elements.waiting.hidden = true;
     elements.game.hidden = false;
-    elements.round.textContent = `Online · ${roomState.roomCode}`;
+    const dealer = roomState.players.find((player) => player.id === roomState.dealerId);
+    elements.round.textContent = `Round ${roomState.roundNumber} · ${dealer.name} deals · ${roomState.roomCode}`;
     elements.deckCount.textContent = roomState.stockCount;
     elements.banner.textContent = roomState.message;
     elements.banner.classList.remove("is-warning");
@@ -425,7 +428,15 @@
         : "Round Over";
       elements.resultCopy.textContent = roomState.result.message;
       renderScoreRows(roomState.players);
+      elements.nextRound.hidden = !roomState.canStartNextRound;
+      elements.nextRound.disabled = roomState.nextRoundReady;
+      elements.nextRound.textContent = roomState.nextRoundReady ? "Waiting for players…" : "Deal Next Round";
+      elements.nextRoundStatus.textContent = roomState.canStartNextRound
+        ? `${roomState.nextRoundReadyCount}/3 players ready${roomState.nextRoundReady ? " — you are ready" : ""}.`
+        : "All three players must remain in the room to deal another round.";
       elements.resultModal.hidden = false;
+    } else {
+      elements.resultModal.hidden = true;
     }
   }
 
@@ -456,6 +467,7 @@
     send({ type: "leave-room" });
     window.location.href = "index.html";
   });
+  elements.nextRound.addEventListener("click", () => send({ type: "next-round" }));
   elements.draw.addEventListener("click", () => send({ type: "action", action: { type: "draw-stock" } }));
   elements.deckButton.addEventListener("click", () => send({ type: "action", action: { type: "draw-stock" } }));
   elements.discardButton.addEventListener("click", () => send({ type: "action", action: { type: "pick-up-discard" } }));

@@ -111,13 +111,16 @@ function finishGame(game, reason, winnerId = null, message = "") {
   };
 }
 
-function createGame(roomPlayers) {
+function createGame(roomPlayers, dealerIndex = 0, roundNumber = 1) {
   if (roomPlayers.length !== 3) throw new Error("A game requires exactly three players.");
+  if (!Number.isInteger(dealerIndex) || dealerIndex < 0 || dealerIndex >= roomPlayers.length) {
+    throw new Error("The dealer must be one of the three players.");
+  }
   const deck = createDeck();
   const players = roomPlayers.map((player, index) => ({
     id: player.id,
     name: player.name,
-    hand: deck.splice(0, index === 0 ? 13 : 12),
+    hand: deck.splice(0, index === dealerIndex ? 13 : 12),
     melds: [],
     drawBlocked: false,
   }));
@@ -127,13 +130,15 @@ function createGame(roomPlayers) {
     players,
     stock,
     discards,
-    turn: 0,
+    dealerIndex,
+    roundNumber,
+    turn: dealerIndex,
     openingTurn: true,
     hasDrawn: false,
     gameOver: false,
     result: null,
     pendingDraw: null,
-    message: "Opening turn — the dealer may expose melds or discard without drawing.",
+    message: `Opening turn — ${players[dealerIndex].name} has 13 cards and may expose melds or discard without drawing.`,
   };
 }
 
@@ -322,6 +327,8 @@ function createSnapshot(game, room, playerId) {
     status: game.gameOver ? "finished" : "playing",
     roomCode: room.code,
     playerId,
+    roundNumber: game.roundNumber,
+    dealerId: game.players[game.dealerIndex].id,
     players: game.players.map((player) => ({
       id: player.id,
       name: player.name,
@@ -338,6 +345,9 @@ function createSnapshot(game, room, playerId) {
     hasDrawn: game.hasDrawn,
     message: game.message,
     result: game.result,
+    canStartNextRound: room.players?.length === 3 && game.result?.reason !== "abandoned",
+    nextRoundReady: room.readyPlayers?.has(playerId) || false,
+    nextRoundReadyCount: room.readyPlayers?.size || 0,
     pendingDraw: game.pendingDraw
       ? {
           callerId: game.pendingDraw.callerId,

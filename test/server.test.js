@@ -116,6 +116,71 @@ test("hosts a private room, starts with three players, and enforces private turn
   assert.equal(afterDiscard.state.currentPlayerId, states[0].state.players[2].id);
 });
 
+test("starts the next online round only when all players are ready and rotates the dealer", async (t) => {
+  const { app, addSocket } = await setup(t);
+  const clients = await Promise.all([addSocket(), addSocket(), addSocket()]);
+
+  const hostWaiting = nextMessage(clients[0], (message) => message.type === "waiting");
+  clients[0].send(JSON.stringify({ type: "create-room", name: "Host" }));
+  const roomCode = (await hostWaiting).state.roomCode;
+
+  const firstJoinMessages = [
+    nextMessage(clients[0], (message) => message.type === "waiting"),
+    nextMessage(clients[1], (message) => message.type === "waiting"),
+  ];
+  clients[1].send(JSON.stringify({ type: "join-room", name: "Friend", code: roomCode }));
+  await Promise.all(firstJoinMessages);
+
+  const openingStates = clients.map((socket) =>
+    nextMessage(socket, (message) => message.type === "state" && message.state.status === "playing"),
+  );
+  clients[2].send(JSON.stringify({ type: "join-room", name: "Guest", code: roomCode }));
+  const firstRound = await Promise.all(openingStates);
+  const room = app.rooms.get(roomCode);
+  const lastCard = room.game.players[0].hand[0];
+  room.game.players[0].hand = [lastCard];
+
+  const finishedStates = clients.map((socket) =>
+    nextMessage(socket, (message) => message.type === "state" && message.state.result),
+  );
+  clients[0].send(JSON.stringify({
+    type: "action",
+    action: { type: "discard", cardId: lastCard.id },
+  }));
+  await Promise.all(finishedStates);
+
+  const readyStates = clients.map((socket) =>
+    nextMessage(socket, (message) =>
+      message.type === "state" && message.state.nextRoundReadyCount === 1,
+    ),
+  );
+  clients[0].send(JSON.stringify({ type: "next-round" }));
+  await Promise.all(readyStates);
+  assert.equal(room.game.roundNumber, 1);
+
+  const secondReadyStates = clients.map((socket) =>
+    nextMessage(socket, (message) =>
+      message.type === "state" && message.state.nextRoundReadyCount === 2,
+    ),
+  );
+  clients[1].send(JSON.stringify({ type: "next-round" }));
+  await Promise.all(secondReadyStates);
+  assert.equal(room.game.roundNumber, 1);
+
+  const nextRoundStates = clients.map((socket) =>
+    nextMessage(socket, (message) =>
+      message.type === "state" && message.state.status === "playing" && message.state.roundNumber === 2,
+    ),
+  );
+  clients[2].send(JSON.stringify({ type: "next-round" }));
+  const nextRound = await Promise.all(nextRoundStates);
+  const nextDealerId = firstRound[1].state.players[2].id;
+  assert.ok(nextRound.every((message) => message.state.dealerId === nextDealerId));
+  assert.ok(nextRound.every((message) =>
+    message.state.players.map((player) => player.handCount).join(",") === "12,12,13",
+  ));
+});
+
 test("quick matchmaking places three clients in the same game", async (t) => {
   const { addSocket } = await setup(t);
   const clients = await Promise.all([addSocket(), addSocket(), addSocket()]);

@@ -71,6 +71,7 @@
     generation: 0,
     pendingDraw: null,
     dealing: false,
+    dealerIndex: -1,
   };
   let discardTimerInterval = null;
   let discardTimerDeadline = null;
@@ -209,11 +210,14 @@
     document.querySelectorAll(".card-flight").forEach((flight) => flight.remove());
     state.dealing = false;
     state.round += 1;
+    state.dealerIndex = state.dealerIndex < 0
+      ? 0
+      : (state.dealerIndex + players.length - 1) % players.length;
     state.selected.clear();
     state.hasDrawn = false;
     state.busy = true;
     state.gameOver = false;
-    state.turn = 0;
+    state.turn = state.dealerIndex;
     state.openingTurn = true;
     state.pendingDraw = null;
     const dealSource = cardFlightSource(elements.deckButton.querySelector(".stock-pile"));
@@ -224,9 +228,9 @@
     });
 
     const deck = createDeck();
-    players[0].hand = deck.splice(0, 13);
-    players[1].hand = deck.splice(0, 12);
-    players[2].hand = deck.splice(0, 12);
+    players.forEach((player, index) => {
+      player.hand = deck.splice(0, index === state.dealerIndex ? 13 : 12);
+    });
     state.stock = deck;
     state.discards = [state.stock.pop()];
     elements.banner.classList.remove("is-warning");
@@ -237,7 +241,10 @@
       if (generation !== state.generation || state.gameOver) return;
       elements.loading.hidden = true;
       state.dealing = true;
-      elements.banner.textContent = "Opening turn — you have 13 cards. Expose melds or discard; drawing is not allowed.";
+      const dealer = players[state.dealerIndex];
+      elements.banner.textContent = state.dealerIndex === 0
+        ? "Opening turn — you have 13 cards. Expose melds or discard; drawing is not allowed."
+        : `Opening turn — ${dealer.name} has 13 cards. Expose melds or discard; drawing is not allowed.`;
       render();
       let dealOrder = 0;
       const dealFlights = players.flatMap((player) =>
@@ -251,9 +258,10 @@
       Promise.all(dealFlights).then(() => {
         if (generation !== state.generation || state.gameOver) return;
         state.dealing = false;
-        state.busy = false;
+        state.busy = state.turn !== 0;
         render();
-        startDiscardTimer();
+        if (state.turn === 0) startDiscardTimer();
+        else void runAiTurns(generation);
       });
     }, dealLoadingMilliseconds);
   }
@@ -444,7 +452,8 @@
   }
 
   function render() {
-    elements.roundLabel.textContent = `Round ${state.round} · ${difficultyNames[selectedDifficulty]}`;
+    elements.roundLabel.textContent =
+      `Round ${state.round} · ${players[state.dealerIndex]?.name || "You"} deals · ${difficultyNames[selectedDifficulty]}`;
     elements.stockCount.textContent = state.stock.length;
     elements.milaCount.textContent = players[1].hand.length;
     elements.ramonCount.textContent = players[2].hand.length;
@@ -693,10 +702,10 @@
     }
     players[0].drawBlocked = false;
     state.openingTurn = false;
-    state.turn = 2;
+    state.turn = (state.turn + 2) % players.length;
     state.busy = true;
     if (automatic) showToast(`Timer expired — ${card.rank}${card.suit} was automatically discarded.`);
-    setBanner(`You discarded ${card.rank}${card.suit}. Ramon is thinking…`);
+    setBanner(`You discarded ${card.rank}${card.suit}. ${players[state.turn].name} is thinking…`);
     render();
     void animateCardFlight(sourceRect, elements.discard, card, true);
     void runAiTurns(state.generation);
@@ -772,23 +781,25 @@
   }
 
   async function aiPlay(player, generation) {
-    const topDiscard = state.discards[state.discards.length - 1];
-    const discardSource = cardFlightSource(elements.discard);
-    const pickedUp = aiTakeDiscard(player);
-    if (pickedUp) {
-      render();
-      const melds = player.id === "mila" ? elements.milaMelds : elements.ramonMelds;
-      await animateCardFlight(discardSource, melds.lastElementChild, topDiscard, true);
-    } else {
-      if (state.stock.length === 0) {
-        finishRound("stock");
-        return;
+    if (!state.openingTurn) {
+      const topDiscard = state.discards[state.discards.length - 1];
+      const discardSource = cardFlightSource(elements.discard);
+      const pickedUp = aiTakeDiscard(player);
+      if (pickedUp) {
+        render();
+        const melds = player.id === "mila" ? elements.milaMelds : elements.ramonMelds;
+        await animateCardFlight(discardSource, melds.lastElementChild, topDiscard, true);
+      } else {
+        if (state.stock.length === 0) {
+          finishRound("stock");
+          return;
+        }
+        const stockSource = cardFlightSource(elements.deckButton.querySelector(".stock-pile"));
+        const card = state.stock.pop();
+        player.hand.push(card);
+        render();
+        await animateCardFlight(stockSource, playerCardBack(player), card);
       }
-      const stockSource = cardFlightSource(elements.deckButton.querySelector(".stock-pile"));
-      const card = state.stock.pop();
-      player.hand.push(card);
-      render();
-      await animateCardFlight(stockSource, playerCardBack(player), card);
     }
 
     if (generation !== state.generation || state.gameOver) return;
@@ -808,6 +819,10 @@
     await animateCardFlight(sourceRect, elements.discard, discard, true);
     if (generation !== state.generation || state.gameOver) return;
     if (player.hand.length === 0) finishRound("tongits", player.id);
+    else {
+      state.openingTurn = false;
+      state.turn = (state.turn + 2) % players.length;
+    }
   }
 
   function shouldAiCallDraw(player) {
@@ -823,14 +838,15 @@
   }
 
   async function runAiTurns(generation) {
-    for (const index of [2, 1]) {
+    while (state.turn !== 0) {
       if (generation !== state.generation || state.gameOver) return;
-      state.turn = index;
+      const index = state.turn;
+      state.busy = true;
       setBanner(`${players[index].name} is thinking…`);
       render();
       await delay(aiDelay);
       if (generation !== state.generation || state.gameOver) return;
-      if (shouldAiCallDraw(players[index])) {
+      if (!state.openingTurn && shouldAiCallDraw(players[index])) {
         state.busy = false;
         setBanner(`${players[index].name} calls Draw.`);
         render();
@@ -842,11 +858,10 @@
     }
 
     if (generation !== state.generation || state.gameOver) return;
-    if (state.stock.length === 0) {
+    if (!state.openingTurn && state.stock.length === 0) {
       finishRound("stock");
       return;
     }
-    state.turn = 0;
     state.busy = false;
     state.selected.clear();
     setBanner(

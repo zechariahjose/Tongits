@@ -47,6 +47,24 @@ test("deals 52 unique cards and keeps opponents' hands private", () => {
   assert.equal(Object.hasOwn(snapshot.players[2], "hand"), false);
 });
 
+test("rotates the 13-card dealer and opening turn around all three players", () => {
+  const players = [
+    { id: "p0", name: "One" },
+    { id: "p1", name: "Two" },
+    { id: "p2", name: "Three" },
+  ];
+  for (let dealerIndex = 0; dealerIndex < players.length; dealerIndex += 1) {
+    const game = createGame(players, dealerIndex, dealerIndex + 1);
+    assert.deepEqual(
+      game.players.map((player) => player.hand.length),
+      players.map((_, index) => index === dealerIndex ? 13 : 12),
+    );
+    assert.equal(game.turn, dealerIndex);
+    assert.equal(game.dealerIndex, dealerIndex);
+    assert.equal(game.roundNumber, dealerIndex + 1);
+  }
+});
+
 test("enforces turns, validates opening melds, and advances after a discard", () => {
   const game = newGame();
   game.players[0].hand = [card("3", "♠"), card("3", "♥"), card("3", "♦"), card("8", "♣")];
