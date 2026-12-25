@@ -28,6 +28,8 @@
     ramonStatus: document.getElementById("ramon-status"),
     milaCount: document.getElementById("mila-cards-count"),
     ramonCount: document.getElementById("ramon-cards-count"),
+    milaBack: document.getElementById("mila-card-back"),
+    ramonBack: document.getElementById("ramon-card-back"),
     draw: document.getElementById("action-draw"),
     meld: document.getElementById("action-meld"),
     layoff: document.getElementById("action-sapaw"),
@@ -43,8 +45,13 @@
     resultTitle: document.getElementById("result-title"),
     resultCopy: document.getElementById("result-copy"),
     toast: document.getElementById("game-toast"),
+    loading: document.getElementById("game-loading"),
+    timer: document.getElementById("turn-timer"),
   };
 
+  const discardTimerSeconds = 30;
+  const dealLoadingMilliseconds = 700;
+  const cardFlightMilliseconds = 420;
   const players = [
     { id: "you", name: "You", hand: [], melds: [], drawBlocked: false },
     { id: "mila", name: "Mila", hand: [], melds: [], drawBlocked: false },
@@ -63,7 +70,102 @@
     sortBy: "rank",
     generation: 0,
     pendingDraw: null,
+    dealing: false,
   };
+  let discardTimerInterval = null;
+  let discardTimerDeadline = null;
+  let dealTimeout = null;
+
+  function cardFlightSource(element) {
+    if (!element) return null;
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return { left, top, width, height };
+  }
+
+  function animateCardFlight(sourceRect, target, card, faceUp = false, stagger = 0) {
+    if (
+      !sourceRect ||
+      !target ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) return Promise.resolve();
+
+    const targetRect = target.getBoundingClientRect();
+    const flight = document.createElement("div");
+    flight.className = `card-flight${faceUp ? " is-face-up" : ""}${faceUp && card.red ? " is-red" : ""}`;
+    flight.setAttribute("aria-hidden", "true");
+    if (faceUp) {
+      const label = document.createElement("span");
+      label.textContent = `${card.rank}${card.suit}`;
+      flight.append(label);
+    }
+    if (target.classList.contains("hand-card")) target.classList.add("is-arriving");
+    if (target.classList.contains("opponent-card-back")) target.classList.add("is-receiving");
+    Object.assign(flight.style, {
+      left: `${sourceRect.left}px`,
+      top: `${sourceRect.top}px`,
+      width: `${sourceRect.width}px`,
+      height: `${sourceRect.height}px`,
+      transitionDelay: `${stagger}ms`,
+    });
+    document.body.append(flight);
+    flight.getBoundingClientRect();
+
+    return new Promise((resolve) => {
+      window.requestAnimationFrame(() => {
+        flight.style.transform =
+          `translate(${targetRect.left - sourceRect.left}px, ${targetRect.top - sourceRect.top}px) ` +
+          `scale(${targetRect.width / sourceRect.width}, ${targetRect.height / sourceRect.height})`;
+        flight.style.opacity = "0.15";
+      });
+      window.setTimeout(() => {
+        flight.remove();
+        target.classList.remove("is-arriving", "is-receiving");
+        resolve();
+      }, stagger + cardFlightMilliseconds + 140);
+    });
+  }
+
+  function playerCardBack(player) {
+    return player.id === "mila" ? elements.milaBack : elements.ramonBack;
+  }
+
+  function handCardElement(card) {
+    return Array.from(elements.hand.querySelectorAll(".hand-card"))
+      .find((element) => element.dataset.cardId === card.id);
+  }
+
+  function clearDiscardTimer() {
+    window.clearInterval(discardTimerInterval);
+    discardTimerInterval = null;
+    discardTimerDeadline = null;
+    elements.timer.hidden = true;
+  }
+
+  function updateDiscardTimer() {
+    if (discardTimerDeadline === null) return;
+    const secondsLeft = Math.max(0, Math.ceil((discardTimerDeadline - Date.now()) / 1000));
+    elements.timer.textContent = `Auto-discard in ${secondsLeft}s`;
+    if (secondsLeft === 0) {
+      clearDiscardTimer();
+      autoDiscardHighest();
+    }
+  }
+
+  function startDiscardTimer() {
+    clearDiscardTimer();
+    if (
+      state.turn !== 0 ||
+      state.busy ||
+      state.gameOver ||
+      !(state.hasDrawn || state.openingTurn) ||
+      players[0].hand.length === 0
+    ) return;
+
+    discardTimerDeadline = Date.now() + discardTimerSeconds * 1000;
+    elements.timer.hidden = false;
+    updateDiscardTimer();
+    discardTimerInterval = window.setInterval(updateDiscardTimer, 250);
+  }
 
   function randomInteger(maxExclusive) {
     const range = 0x100000000;
@@ -105,14 +207,20 @@
 
   function startRound() {
     state.generation += 1;
+    const generation = state.generation;
+    clearDiscardTimer();
+    window.clearTimeout(dealTimeout);
+    document.querySelectorAll(".card-flight").forEach((flight) => flight.remove());
+    state.dealing = false;
     state.round += 1;
     state.selected.clear();
     state.hasDrawn = false;
-    state.busy = false;
+    state.busy = true;
     state.gameOver = false;
     state.turn = 0;
     state.openingTurn = true;
     state.pendingDraw = null;
+    const dealSource = cardFlightSource(elements.deckButton.querySelector(".stock-pile"));
     players.forEach((player) => {
       player.hand = [];
       player.melds = [];
@@ -126,8 +234,32 @@
     state.stock = deck;
     state.discards = [state.stock.pop()];
     elements.banner.classList.remove("is-warning");
-    elements.banner.textContent = "Opening turn — you have 13 cards. Expose melds or discard; drawing is not allowed.";
+    elements.banner.textContent = "Shuffling and dealing…";
+    elements.loading.hidden = false;
     render();
+    dealTimeout = window.setTimeout(() => {
+      if (generation !== state.generation || state.gameOver) return;
+      elements.loading.hidden = true;
+      state.dealing = true;
+      elements.banner.textContent = "Opening turn — you have 13 cards. Expose melds or discard; drawing is not allowed.";
+      render();
+      let dealOrder = 0;
+      const dealFlights = players.flatMap((player) =>
+        player.hand.map((card) => {
+          const target = player.id === "you" ? handCardElement(card) : playerCardBack(player);
+          const flight = animateCardFlight(dealSource, target, card, false, dealOrder * 20);
+          dealOrder += 1;
+          return flight;
+        }),
+      );
+      Promise.all(dealFlights).then(() => {
+        if (generation !== state.generation || state.gameOver) return;
+        state.dealing = false;
+        state.busy = false;
+        render();
+        startDiscardTimer();
+      });
+    }, dealLoadingMilliseconds);
   }
 
   function currentPlayer() {
@@ -211,6 +343,7 @@
   function cardElement(card, className, selectable) {
     const element = selectable ? document.createElement("button") : document.createElement("div");
     if (selectable) {
+      element.dataset.cardId = card.id;
       element.type = "button";
       element.setAttribute("aria-pressed", state.selected.has(card.id) ? "true" : "false");
       element.setAttribute("aria-label", `${card.rank} of ${card.suit === "♠" ? "spades" : card.suit === "♥" ? "hearts" : card.suit === "♦" ? "diamonds" : "clubs"}`);
@@ -289,7 +422,11 @@
       sorted.sort((a, b) => suits.indexOf(a.suit) - suits.indexOf(b.suit) || a.order - b.order);
     }
     elements.hand.replaceChildren();
-    sorted.forEach((card) => elements.hand.append(cardElement(card, "hand-card", true)));
+    sorted.forEach((card, index) => {
+      const element = cardElement(card, `hand-card${state.dealing ? " is-dealing" : ""}`, true);
+      if (state.dealing) element.style.setProperty("--deal-delay", `${index * 35}ms`);
+      elements.hand.append(element);
+    });
     elements.handCount.textContent = `(${player.hand.length} cards)`;
     elements.deadwood.textContent = deadwood(player);
   }
@@ -310,6 +447,9 @@
     elements.meld.disabled = !yourTurn || !mayPlayActions || !canUseSelectedMeld();
     elements.layoff.disabled = !yourTurn || !mayPlayActions || !layoffAvailable;
     elements.discardAction.disabled = !yourTurn || !mayPlayActions || !oneSelected;
+    elements.discardAction.title = oneSelected
+      ? "Discard the selected card"
+      : "Select exactly one card in your hand to discard";
     elements.callDraw.disabled = !yourTurn || players[0].melds.length === 0 || players[0].drawBlocked;
     elements.callDraw.title = players[0].drawBlocked
       ? "You cannot call Draw after an opponent laid off on your meld this turn."
@@ -332,6 +472,8 @@
     setStatus(elements.ramonStatus, players[2]);
     document.getElementById("mila-seat").classList.toggle("is-thinking", state.turn === 1 && state.busy);
     document.getElementById("ramon-seat").classList.toggle("is-thinking", state.turn === 2 && state.busy);
+    elements.milaBack.classList.toggle("is-dealing", state.dealing);
+    elements.ramonBack.classList.toggle("is-dealing", state.dealing);
     updateActions();
   }
 
@@ -351,6 +493,7 @@
 
   function finishRound(reason, winnerId) {
     if (state.gameOver) return;
+    clearDiscardTimer();
     state.gameOver = true;
     state.busy = false;
     state.selected.clear();
@@ -456,18 +599,22 @@
       finishRound("stock");
       return;
     }
+    const sourceRect = cardFlightSource(elements.deckButton.querySelector(".stock-pile"));
     const card = state.stock.pop();
     players[0].hand.push(card);
     state.selected.clear();
     state.hasDrawn = true;
     setBanner(`Drew ${card.rank}${card.suit}. Drop a meld, lay off, or discard one card.`);
     render();
+    void animateCardFlight(sourceRect, handCardElement(card), card);
+    startDiscardTimer();
   }
 
   function pickUpDiscard() {
     if (state.turn !== 0 || state.busy || state.gameOver || state.hasDrawn || state.openingTurn) return;
     const top = state.discards[state.discards.length - 1];
     if (!top) return;
+    const sourceRect = cardFlightSource(elements.discard);
     const meld = findMeldContaining([...players[0].hand, top], top.id);
     if (!meld) {
       setBanner(`You can pick up ${top.rank}${top.suit} only if it immediately forms a meld.`, true);
@@ -481,24 +628,34 @@
     state.selected.clear();
     if (players[0].hand.length === 0) {
       finishRound("tongits", "you");
+      void animateCardFlight(sourceRect, elements.youMelds.lastElementChild, top, true);
       return;
     }
     setBanner(`Picked up ${top.rank}${top.suit} and exposed a meld. Discard one card to end your turn.`);
     render();
+    void animateCardFlight(sourceRect, elements.youMelds.lastElementChild, top, true);
+    startDiscardTimer();
   }
 
   function dropMeld() {
     const chosen = selectedCards();
     if (!(state.hasDrawn || state.openingTurn) || !isValidMeld(chosen)) return;
+    const sourceRects = chosen.map((card) => cardFlightSource(handCardElement(card)));
     removeCards(players[0], chosen);
     players[0].melds.push(chosen);
     state.selected.clear();
     if (players[0].hand.length === 0) {
       finishRound("tongits", "you");
+      chosen.forEach((card, index) => {
+        void animateCardFlight(sourceRects[index], elements.youMelds.lastElementChild, card, true, index * 55);
+      });
       return;
     }
     setBanner("Meld dropped. You may lay off another card or discard to end your turn.");
     render();
+    chosen.forEach((card, index) => {
+      void animateCardFlight(sourceRects[index], elements.youMelds.lastElementChild, card, true, index * 55);
+    });
   }
 
   function layOff() {
@@ -506,21 +663,38 @@
     if (!(state.hasDrawn || state.openingTurn) || !card) return;
     const target = findLayoffTarget(card);
     if (!target) return;
+    const sourceRect = cardFlightSource(handCardElement(card));
+    const meldIndex = target.owner.melds.indexOf(target.meld);
     target.meld.push(card);
     if (target.owner.id !== "you") target.owner.drawBlocked = true;
     removeCards(players[0], [card]);
     state.selected.clear();
+    const meldContainer = target.owner.id === "you"
+      ? elements.youMelds
+      : target.owner.id === "mila"
+        ? elements.milaMelds
+        : elements.ramonMelds;
     if (players[0].hand.length === 0) {
       finishRound("tongits", "you");
+      void animateCardFlight(sourceRect, meldContainer.children[meldIndex], card, true);
       return;
     }
     setBanner(`Laid off ${card.rank}${card.suit}. Discard one card to end your turn.`);
     render();
+    void animateCardFlight(sourceRect, meldContainer.children[meldIndex], card, true);
   }
 
-  function discardSelected() {
-    const [card] = selectedCards();
-    if (!(state.hasDrawn || state.openingTurn) || !card || state.turn !== 0 || state.busy) return;
+  function discardCard(card, automatic = false) {
+    if (
+      !(state.hasDrawn || state.openingTurn) ||
+      !card ||
+      !players[0].hand.some((handCard) => handCard.id === card.id) ||
+      state.turn !== 0 ||
+      state.busy
+    ) return;
+    clearDiscardTimer();
+    const sourceElement = handCardElement(card);
+    const sourceRect = cardFlightSource(sourceElement);
     removeCards(players[0], [card]);
     state.discards.push(card);
     state.selected.clear();
@@ -528,15 +702,33 @@
 
     if (players[0].hand.length === 0) {
       finishRound("tongits", "you");
+      void animateCardFlight(sourceRect, elements.discard, card, true);
       return;
     }
     players[0].drawBlocked = false;
     state.openingTurn = false;
     state.turn = 2;
     state.busy = true;
+    if (automatic) showToast(`Timer expired — ${card.rank}${card.suit} was automatically discarded.`);
     setBanner(`You discarded ${card.rank}${card.suit}. Ramon is thinking…`);
     render();
+    void animateCardFlight(sourceRect, elements.discard, card, true);
     void runAiTurns(state.generation);
+  }
+
+  function discardSelected() {
+    const selected = selectedCards();
+    if (selected.length !== 1) return;
+    discardCard(selected[0]);
+  }
+
+  function autoDiscardHighest() {
+    const highest = [...players[0].hand].sort(
+      (a, b) => b.points - a.points || b.order - a.order,
+    )[0];
+    if (!highest) return;
+    state.selected.clear();
+    discardCard(highest, true);
   }
 
   function aiTakeDiscard(player) {
@@ -593,16 +785,27 @@
     return card.points - (sameRank ? aiProtection : 0) - (adjacent ? Math.ceil(aiProtection / 2) : 0);
   }
 
-  function aiPlay(player) {
-    let pickedUp = aiTakeDiscard(player);
-    if (!pickedUp) {
+  async function aiPlay(player, generation) {
+    const topDiscard = state.discards[state.discards.length - 1];
+    const discardSource = cardFlightSource(elements.discard);
+    const pickedUp = aiTakeDiscard(player);
+    if (pickedUp) {
+      render();
+      const melds = player.id === "mila" ? elements.milaMelds : elements.ramonMelds;
+      await animateCardFlight(discardSource, melds.lastElementChild, topDiscard, true);
+    } else {
       if (state.stock.length === 0) {
         finishRound("stock");
         return;
       }
-      player.hand.push(state.stock.pop());
+      const stockSource = cardFlightSource(elements.deckButton.querySelector(".stock-pile"));
+      const card = state.stock.pop();
+      player.hand.push(card);
+      render();
+      await animateCardFlight(stockSource, playerCardBack(player), card);
     }
 
+    if (generation !== state.generation || state.gameOver) return;
     aiDropMelds(player);
     aiLayOff(player);
     if (player.hand.length === 0) {
@@ -611,13 +814,14 @@
     }
 
     const discard = chooseAiDiscard(player);
+    const sourceRect = cardFlightSource(playerCardBack(player));
     removeCards(player, [discard]);
     state.discards.push(discard);
-    if (player.hand.length === 0) {
-      finishRound("tongits", player.id);
-      return;
-    }
     player.drawBlocked = false;
+    render();
+    await animateCardFlight(sourceRect, elements.discard, discard, true);
+    if (generation !== state.generation || state.gameOver) return;
+    if (player.hand.length === 0) finishRound("tongits", player.id);
   }
 
   function shouldAiCallDraw(player) {
@@ -647,8 +851,8 @@
         openDrawDialog(players[index]);
         return;
       }
-      aiPlay(players[index]);
-      if (state.gameOver) return;
+      await aiPlay(players[index], generation);
+      if (generation !== state.generation || state.gameOver) return;
     }
 
     if (generation !== state.generation || state.gameOver) return;

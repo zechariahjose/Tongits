@@ -20,6 +20,14 @@
     <script src="offline.js" defer></script>
   </head>
   <body class="game-body">
+    <div class="game-loading" id="game-loading" role="status" aria-live="polite">
+      <div class="loading-cards" aria-hidden="true">
+        <span></span>
+        <span></span>
+        <span></span>
+      </div>
+      <p>Shuffling and dealing…</p>
+    </div>
     <div class="game-shell">
       <header class="game-topbar">
         <div class="game-brand-group">
@@ -51,7 +59,7 @@
               <span class="avatar avatar-mila">M</span>
               <span class="player-name">Mila</span>
               <span class="player-status" id="mila-status">Closed</span>
-              <span class="opponent-card-back" aria-label="Mila's cards">
+              <span class="opponent-card-back" id="mila-card-back" aria-label="Mila's cards">
                 <span id="mila-cards-count">12</span>
               </span>
             </div>
@@ -83,7 +91,7 @@
               <span class="avatar avatar-ramon">R</span>
               <span class="player-name">Ramon</span>
               <span class="player-status" id="ramon-status">Closed</span>
-              <span class="opponent-card-back" aria-label="Ramons cards">
+              <span class="opponent-card-back" id="ramon-card-back" aria-label="Ramons cards">
                 <span id="ramon-cards-count">12</span>
               </span>
             </div>
@@ -104,7 +112,8 @@
         <section class="hand-zone" aria-label="Your hand">
           <div class="hand-header">
             <span>Your hand <span class="hand-count" id="hand-count"></span></span>
-            <span class="hand-help">Select cards, then choose an action</span>
+            <span class="hand-help">Select one card, then press Discard · select 3+ cards to meld</span>
+            <span class="turn-timer" id="turn-timer" role="timer" aria-label="Automatic discard countdown" hidden></span>
           </div>
           <div class="player-hand" id="player-hand"></div>
           <div class="turn-banner" id="turn-banner" role="status" aria-live="polite">Dealing your hand…</div>
@@ -161,6 +170,7 @@
         </header>
         <ol class="rules-list">
           <li><strong>Turn order and draw:</strong> You are the dealer and start with 13 cards. On this opening turn, expose melds or discard without drawing; on later turns, draw from stock or pick up the top discard only when you can immediately expose a valid meld. Turns move counterclockwise.</li>
+          <li><strong>Discard timer:</strong> You have 30 seconds to discard after your opening deal or draw. If time runs out, the highest-point card in your hand is discarded automatically.</li>
           <li><strong>Make a Bahay:</strong> Meld 3–4 cards of the same rank or a run of 3+ consecutive cards in one suit. Unmelded cards count as deadwood.</li>
           <li><strong>Lay off:</strong> Add a card to an exposed meld when it extends a run or completes a set.</li>
           <li><strong>Draw and Sunog:</strong> You must be Open to call Draw, and cannot call if an opponent has laid off on your meld since your last turn. Closed players are Sunog when an Open player wins a Draw or stock-depletion scoring.</li>
