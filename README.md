@@ -13,3 +13,16 @@ Responsive Design – Enjoy the game on desktop and mobile devices.
 Offline Table – Animated card deals, draws, melds, and discards for all players; includes a discard countdown and highest-point auto-discard when time expires.
 Playing Cards – Consistent standard faces with corner indices, suit-colored pips, and original court-card artwork.
 
+## Run online
+
+Online play needs a Node.js 20+ server; opening the HTML files directly does not enable multiplayer.
+
+```powershell
+npm install
+npm start
+```
+
+Open `http://localhost:3000`. Host a private room and share its code or invite link, or use Quick 3P Match. A game starts when three players join. Each player's hand is sent only to that player until the round ends. Players have 30 seconds to act; an expired turn draws from stock if needed and discards the highest-point card. A Draw call waits for both opponents to accept or challenge with a Fight; unanswered responses automatically accept after 30 seconds.
+
+The server listens on `0.0.0.0:3000` by default; set `PORT` or `HOST` to change that. To play over the internet, deploy the server on a reachable host and configure HTTPS with a reverse proxy that forwards WebSocket upgrades on `/online` (WSS). Rooms and games are held in memory, so restarting the server ends active rooms; run a single server instance unless shared room storage is added.
+

@@ -128,17 +128,19 @@
             <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
         </header>
-        <div class="room-code-row">
-          <span class="room-code" id="room-code-display">TNG-842</span>
-          <div class="room-code-actions">
-            <button type="button" id="shuffle-code-btn">New Code</button>
-            <button class="copy-button" type="button" id="copy-code-btn">Copy Link</button>
-          </div>
-        </div>
+        <label class="setting-row">
+          <span>Display name</span>
+          <input class="room-name-input" id="online-player-name" maxlength="20" autocomplete="nickname" placeholder="Player name" />
+        </label>
+        <label class="setting-row">
+          <span>Room code</span>
+          <input class="room-name-input room-code-input" id="join-room-code" maxlength="8" autocomplete="off" placeholder="TNG-ABCD" />
+        </label>
         <div class="modal-button-grid">
-          <button class="modal-action modal-action-gold" type="button">Host Friends</button>
-          <button class="modal-action" type="button">Quick 3P Match</button>
+          <button class="modal-action modal-action-gold" id="host-room-btn" type="button">Host Friends</button>
+          <button class="modal-action" id="quick-match-btn" type="button">Quick 3P Match</button>
         </div>
+        <button class="modal-action modal-action-muted" id="join-room-btn" type="button">Join Room</button>
       </section>
     </div>
 

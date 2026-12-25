@@ -56,11 +56,6 @@
     });
   });
 
-  const roomCode = document.getElementById("room-code-display");
-  document.getElementById("shuffle-code-btn").addEventListener("click", () => {
-    roomCode.textContent = `TNG-${Math.floor(100 + Math.random() * 900)}`;
-  });
-
   const toast = document.getElementById("toast");
   let toastTimer;
 
@@ -71,14 +66,31 @@
     toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 1800);
   }
 
-  document.getElementById("copy-code-btn").addEventListener("click", async () => {
-    const link = `${window.location.origin}${window.location.pathname}?room=${roomCode.textContent}`;
-    try {
-      await navigator.clipboard.writeText(link);
-      showToast("Room link copied");
-    } catch {
-      showToast(`Room code: ${roomCode.textContent}`);
+  function openOnlineMode(mode, roomCode) {
+    const name = document.getElementById("online-player-name").value.trim();
+    if (!name) {
+      showToast("Enter a display name first");
+      document.getElementById("online-player-name").focus();
+      return;
     }
+    window.localStorage.setItem("tongits-player-name", name);
+    const query = new URLSearchParams({ mode });
+    if (roomCode) query.set("room", roomCode);
+    window.location.href = `online.html?${query.toString()}`;
+  }
+
+  document.getElementById("online-player-name").value =
+    window.localStorage.getItem("tongits-player-name") || "";
+  document.getElementById("host-room-btn").addEventListener("click", () => openOnlineMode("host"));
+  document.getElementById("quick-match-btn").addEventListener("click", () => openOnlineMode("quick"));
+  document.getElementById("join-room-btn").addEventListener("click", () => {
+    const code = document.getElementById("join-room-code").value.trim();
+    if (!code) {
+      showToast("Enter a room code to join");
+      document.getElementById("join-room-code").focus();
+      return;
+    }
+    openOnlineMode("join", code);
   });
 
   const tutorialDescriptions = {

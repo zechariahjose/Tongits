@@ -1,0 +1,164 @@
+.online-body {
+  overflow-y: auto;
+}
+
+#online-lobby[hidden],
+#waiting-room[hidden],
+#online-game[hidden] {
+  display: none;
+}
+
+.connection-badge {
+  padding: 8px 12px;
+  border: 1px solid var(--outline);
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.online-round-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.connection-badge.is-connected {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.online-panel {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: clamp(30px, 8vh, 90px) auto;
+  padding: clamp(22px, 5vw, 36px);
+  border: 1px solid var(--outline);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.online-panel h1 {
+  font-size: clamp(36px, 7vw, 54px);
+}
+
+.online-panel .intro {
+  margin: 0;
+  font-size: 14px;
+}
+
+.online-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.online-lobby-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.online-panel .modal-action {
+  min-height: 48px;
+  padding: 0 14px;
+}
+
+.online-message {
+  min-height: 20px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  background: var(--surface-low);
+}
+
+.invite-row strong {
+  color: var(--gold);
+  font-family: "Red Hat Mono", monospace;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+}
+
+.waiting-players {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.waiting-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  background: var(--surface-low);
+  font-size: 13px;
+}
+
+.waiting-player .avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+}
+
+.opponent-seat.is-active-turn .player-identity {
+  filter: drop-shadow(0 0 9px rgba(115, 218, 173, 0.55));
+}
+
+.online-you-turn {
+  box-shadow: 0 0 0 2px rgba(115, 218, 173, 0.5), var(--shadow);
+}
+
+.score-row .is-sunog,
+.score-row .sunog-score {
+  color: #ff9e93;
+}
+
+@media (max-width: 700px) {
+  .online-round-label {
+    display: none;
+  }
+
+  .online-panel {
+    margin: 22px auto;
+  }
+
+  .online-field {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .online-field .room-name-input {
+    width: 100%;
+  }
+
+  .invite-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .online-lobby-actions {
+    grid-template-columns: 1fr;
+  }
+}
